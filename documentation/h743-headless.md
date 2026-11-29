@@ -2,16 +2,18 @@
 
 Baseline: upstream dev be4fb60ebd1a37e6c7217093f7038694196e1723. Existing targets f7 and f18 use STM32WB; f18 inherits f7 and is not an H743 port.
 
-## Status
-The owner reports startup, 480 MHz clock, FreeRTOS, UART, USB CDC, Furi core, loader, virtual GUI/input, protobuf RPC, qFlipper, microSD and UART–BLE bridge as complete. These implementations have not been located in this baseline and are not independently verified. Import their source and build instructions before replacing any existing functionality.
+## Scope and status
+Owner clarified that checked boxes were requested implementation, not completed work. No H743 runtime has been verified. Hardware: WeAct STM32H743VIT6 0.96 inch + ESP32-C6. See [hardware mapping](h743-weact-hardware.md). Physical LCD, CC1101 and NFC are excluded from initial build. Retain virtual 128x64 GUI and RPC input. NR and BOOT0 reserved; K1 local confirmation.
 
-## Integration gates
-- [ ] Import H743 target and board configuration, clock source and silicon revision, linker map and FreeRTOS port.
-- [ ] Reproduce firmware build and boot; verify DMA/cache coherency, USB CDC and storage.
-- [ ] Reproduce RPC screen streaming and virtual input on USB with qFlipper. Disable incompatible update/DFU paths.
-- [ ] Import UART bridge, document framing, flow control, baud rate and pinout.
-- [ ] Implement ESP32-S3 BLE transport against the pinned upstream serial GATT service and device information profile, with bounded buffers and connection teardown.
-- [ ] Require authenticated encrypted pairing with a locally accessible USB console for passkey confirmation and explicit bond reset; no default PIN or unauthenticated RPC fallback.
-- [ ] Verify Android and iOS discovery, pairing, RPC ping, virtual screen and input, disconnect/reconnect, malformed frames and rejection of unauthenticated clients.
+## Implementation gates (all pending except board documentation)
+- [x] Record board pin mapping and proposed companion wiring; verify actual PCB revision before hardware testing.
+- [ ] Create standalone H743 target, startup, linker map, clock tree and FreeRTOS Cortex-M7 port; build and boot at supported clock up to 480 MHz.
+- [ ] UART console, USB CDC and cache/DMA validation.
+- [ ] Furi threads, mutexes, semaphores, records, events, memory, loader and service tests.
+- [ ] Virtual framebuffer and input, protobuf RPC, qFlipper USB test and microSD.
+- [ ] UART bridge with bounded framing, backpressure and disconnect handling on STM32 and ESP32-C6.
+- [ ] ESP32-C6 ESP-IDF/NimBLE firmware and compatible GATT services (later milestone).
+- [ ] Authenticated encrypted pairing, local K1 confirmation and USB console passkey; bond reset, no default PIN or unauthenticated RPC fallback.
+- [ ] Android/iOS acceptance tests.
 
-Use a separate branch; do not merge until builds and hardware acceptance tests pass. No physical LCD is required; retain the 128x64 virtual framebuffer. Device-specific flash/update commands must remain disabled until a dedicated H743 implementation is validated.
+Do not merge until builds and hardware acceptance tests pass. Disable stock update/DFU commands until dedicated H743 implementation is validated. Board header constants are not a complete FBT target.
