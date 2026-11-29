@@ -11,6 +11,20 @@
 #include "expansion_protocol.h"
 static QueueHandle_t activity;
 static TickType_t deadline;
+void vApplicationGetIdleTaskMemory(StaticTask_t **tcb, StackType_t **stack, uint32_t *size) {
+    static StaticTask_t idle_tcb;
+    static StackType_t idle_stack[configMINIMAL_STACK_SIZE];
+    *tcb = &idle_tcb;
+    *stack = idle_stack;
+    *size = configMINIMAL_STACK_SIZE;
+}
+void vApplicationGetTimerTaskMemory(StaticTask_t **tcb, StackType_t **stack, uint32_t *size) {
+    static StaticTask_t timer_tcb;
+    static StackType_t timer_stack[configTIMER_TASK_STACK_DEPTH];
+    *tcb = &timer_tcb;
+    *stack = timer_stack;
+    *size = configTIMER_TASK_STACK_DEPTH;
+}
 void bringup_panic(void) { __disable_irq(); for (;;) { __NOP(); } }
 void vApplicationMallocFailedHook(void) { bringup_panic(); }
 void vApplicationStackOverflowHook(TaskHandle_t task, char *name) {
