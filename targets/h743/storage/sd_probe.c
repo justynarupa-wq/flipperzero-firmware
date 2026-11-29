@@ -5,6 +5,7 @@
 #include "ff.h"
 #include "diskio.h"
 #include <string.h>
+#include <stdbool.h>
 static SD_HandleTypeDef sd;
 static bool initialized;
 static FATFS fs;
@@ -31,7 +32,22 @@ DSTATUS disk_initialize(BYTE d) {
     sd.Init.ClockPowerSave=SDMMC_CLOCK_POWER_SAVE_DISABLE;
     sd.Init.BusWide=SDMMC_BUS_WIDE_1B;
     sd.Init.HardwareFlowControl=SDMMC_HARDWARE_FLOW_CONTROL_DISABLE;
-    /* SDMMC kernel clock is configured separately. */
+    /* PLL2: HSI 64 MHz / 8 * 25 / 4 = 50 MHz (SDMMC source PLL2R).
+     * Configure before HAL_SD_Init; only this task owns PLL2. */
+    RCC_PeriphCLKInitTypeDef clk={0};
+    clk.PeriphClockSelection=RCC_PERIPHCLK_SDMMC;
+    clk.SdmmcClockSelection=RCC_SDMMCCLKSOURCE_PLL2;
+    clk.PLL2.PLL2M=8; clk.PLL2.PLL2N=25;
+    clk.PLL2.PLL2P=4; clk.PLL2.PLL2Q=4; clk.PLL2.PLL2R=4;
+    clk.PLL2.PLL2RGE=RCC_PLL2VCIRANGE_3;
+    clk.PLL2.PLL2VCOSEL=RCC_PLL2VCOWIDE;
+    clk.PLL2.PLL2FRACN=0;
+    /* PLL source is shared by PLL1/2/3: explicitly select HSI only if all off. */
+    if((RCC->PLLCKSELR&RCC_PLLCKSELR_PLLSRC)!=RCC_PLLSOURCE_HSI) {
+        if(RCC->CR&(RCC_CR_PLL1ON|RCC_CR_PLL2ON|RCC_CR_PLL3ON)) return STA_NOINIT;
+        __HAL_RCC_PLL_PLLSOURCE_CONFIG(RCC_PLLSOURCE_HSI);
+    }
+    if(HAL_RCCEx_PeriphCLKConfig(&clk)!=HAL_OK) return STA_NOINIT;
     sd.Init.ClockDiv=4;
     initialized=HAL_SD_Init(&sd)==HAL_OK;
     return disk_status(d);
