@@ -26,6 +26,8 @@ jobs:
             flags: "-DH743_FURI_SMOKE=ON"
           - name: runtime
             flags: "-DH743_FURI_RUNTIME=ON"
+          - name: runtime-usb-compile-only
+            flags: "-DH743_FURI_RUNTIME=ON -DH743_USB=ON -DH743_USB_VID=0x0000 -DH743_USB_PID=0x0000"
           - name: headless
             flags: "-DH743_FURI_SMOKE=OFF -DH743_HEADLESS=ON"
           - name: canvas
