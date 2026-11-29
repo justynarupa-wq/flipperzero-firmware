@@ -6,10 +6,18 @@
 #include "diskio.h"
 #include <string.h>
 #include <stdbool.h>
+#include "gpt.h"
 static SD_HandleTypeDef sd;
 static bool initialized;
 static FATFS fs;
 static uint32_t block[128] __attribute__((aligned(32)));
+static uint32_t volume_start, volume_sectors;
+static bool raw_read(uint32_t sector, uint8_t* dst, void* context) {
+    (void)context;
+    if(HAL_SD_ReadBlocks(&sd,(uint8_t*)block,sector,1,500)!=HAL_OK) return false;
+    memcpy(dst,block,512);
+    return true;
+}
 volatile uint32_t h743_sd_result;
 volatile uint32_t h743_sd_entries;
 volatile uint32_t h743_sd_stage, h743_sd_hal_error;
@@ -71,24 +79,36 @@ DSTATUS disk_initialize(BYTE d) {
     sd.Init.ClockDiv=4;
     initialized=HAL_SD_Init(&sd)==HAL_OK;
     h743_sd_stage=initialized?5:4; h743_sd_hal_error=HAL_SD_GetError(&sd);
+    if(initialized) {
+        uint8_t sector[512];
+        volume_start=0; volume_sectors=sd.SdCard.LogBlockNbr;
+        if(!raw_read(0,sector,NULL)) {initialized=false;h743_sd_stage=6;return STA_NOINIT;}
+        bool protective=false;
+        if(sector[510]==0x55 && sector[511]==0xaa)
+            for(unsigned i=0;i<4;i++) if(sector[446+i*16+4]==0xee) protective=true;
+        if(protective && !h743_gpt_partition(raw_read,NULL,sd.SdCard.LogBlockNbr,
+                                             &volume_start,&volume_sectors)) {
+            initialized=false; h743_sd_stage=7; return STA_NOINIT;
+        }
+    }
     return disk_status(d);
 }
 DRESULT disk_read(BYTE d,BYTE* dst,DWORD sector,UINT count) {
     if(d || !dst || !count) return RES_PARERR;
     if(!initialized) return RES_NOTRDY;
-    if((uint64_t)sector+count>sd.SdCard.LogBlockNbr) return RES_PARERR;
+    if((uint64_t)sector+count>volume_sectors) return RES_PARERR;
     while(count--) {
-        if(HAL_SD_ReadBlocks(&sd,(uint8_t*)block,sector++,1,500)!=HAL_OK) {
+        if(!raw_read(volume_start+sector++,dst,NULL)) {
             initialized=false;return RES_ERROR;
         }
-        memcpy(dst,block,512);dst+=512;
+        dst+=512;
     }
     return RES_OK;
 }
 static void inspect_boot_sector(void) {
     uint8_t sector[512];
     h743_sd_boot_signature=h743_sd_partition_type=h743_sd_partition_lba=0;
-    if(disk_read(0,sector,0,1)!=RES_OK) return;
+    if(!raw_read(0,sector,NULL)) return;
     h743_sd_boot_signature=(uint32_t)sector[510] | ((uint32_t)sector[511]<<8);
     h743_sd_partition_type=sector[450];
     h743_sd_partition_lba=(uint32_t)sector[454] | ((uint32_t)sector[455]<<8) |
@@ -101,7 +121,7 @@ DRESULT disk_ioctl(BYTE d,BYTE cmd,void* out) {
     if(d || !initialized) return RES_NOTRDY;
     if(cmd==CTRL_SYNC) return RES_OK;
     if(!out) return RES_PARERR;
-    if(cmd==GET_SECTOR_COUNT) *(DWORD*)out=sd.SdCard.LogBlockNbr;
+    if(cmd==GET_SECTOR_COUNT) *(DWORD*)out=volume_sectors;
     else if(cmd==GET_SECTOR_SIZE) *(WORD*)out=512;
     else return RES_PARERR;
     return RES_OK;

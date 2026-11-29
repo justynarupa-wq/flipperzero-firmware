@@ -28,4 +28,6 @@ The subsequent `58a4ede9` image (SHA-256 `ea034a9dc5be06f9c66cd2cf3fa3cdf1fad3bb
 
 ## microSD investigation
 
-The owner confirmed a card is inserted. A read-only SDMMC/RPC test initialized the card successfully, but FatFs returned `FR_NO_FILESYSTEM`. Reading sector zero found signature `0xaa55` and an MBR partition type `0xee` starting at LBA 1, consistent with a protective GPT MBR. The current FatFs integration does not handle GPT; no filesystem or free-space result has been verified. The block driver rejects writes even though FatFs write-capable code is enabled to provide `f_getfree`. Do not reformat or write the card as part of diagnosis.
+The owner confirmed a card is inserted. The initial read-only SDMMC/RPC test initialized the card successfully, but FatFs returned `FR_NO_FILESYSTEM`. Reading sector zero found signature `0xaa55` and an MBR partition type `0xee` starting at LBA 1, consistent with a protective GPT MBR. The block driver rejects writes even though FatFs write-capable code is enabled to provide `f_getfree`. Do not reformat or write the card as part of diagnosis.
+
+With the read-only GPT mapping enabled, the same card mounted and returned 32,084,328,448 total bytes and 32,084,262,912 free bytes through RPC. The image was verified by DFU readback before boot. GPT header and entry-array CRCs and partition bounds are checked; the current implementation selects the first Microsoft Basic Data partition and accepts up to 128 entries of 128 bytes. Card removal, file reads, write access and repeated-cycle reliability remain untested.
