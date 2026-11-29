@@ -9,15 +9,21 @@ set(PORT "${KERNEL}/portable/GCC/ARM_CM7/r0p1")
 if(NOT EXISTS "${PORT}/port.c" OR NOT EXISTS "${DEVICE}/Source/Templates/gcc/startup_stm32h743xx.s")
   message(FATAL_ERROR "Initialize FreeRTOS submodule and provide -DCUBE_H7=... (recursive checkout)")
 endif()
+option(H743_FURI_RUNTIME "Experimental full upstream Furi Core" OFF)
 option(H743_FURI_SMOKE "Link original Furi primitives" ON)
 set(ROOT "${CMAKE_CURRENT_LIST_DIR}/../../..")
 add_executable(h743_bringup.elf main.c h743_serial.c
   "${DEVICE}/Source/Templates/gcc/startup_stm32h743xx.s"
   "${DEVICE}/Source/Templates/system_stm32h7xx.c"
   "${KERNEL}/tasks.c" "${KERNEL}/queue.c" "${KERNEL}/list.c" "${KERNEL}/stream_buffer.c" "${KERNEL}/timers.c" "${KERNEL}/event_groups.c"
-  "${KERNEL}/portable/MemMang/heap_4.c" "${PORT}/port.c")
+  "${PORT}/port.c")
+if(NOT H743_FURI_RUNTIME)
+  target_sources(h743_bringup.elf PRIVATE "${KERNEL}/portable/MemMang/heap_4.c")
+endif()
 target_include_directories(h743_bringup.elf PRIVATE . "${CMSIS}/Include" "${DEVICE}/Include" "${KERNEL}/include" "${PORT}" "../../../applications/services/expansion")
-if(H743_FURI_SMOKE)
+if(H743_FURI_RUNTIME)
+  include("${ROOT}/targets/h743/runtime/runtime.cmake")
+elseif(H743_FURI_SMOKE)
   if(NOT EXISTS "${ROOT}/lib/mlib/m-core.h")
     message(FATAL_ERROR "Initialize lib/mlib submodule")
   endif()
