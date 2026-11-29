@@ -17,6 +17,9 @@ FRESULT h743_sd_list_next(char* name,unsigned capacity,uint32_t* size,bool* dire
     *size=10+list_position;*directory=false;*present=true;*more=++list_position<2;return FR_OK;
 }
 void h743_sd_list_close(void) {list_closes++;}
+FRESULT h743_sd_list_file_open(const char* name) {
+    position=0;return name && (strcmp(name,"A.TXT")==0 || strcmp(name,"B.TXT")==0)?FR_OK:FR_NO_FILE;
+}
 FRESULT h743_sd_read_open(const char* path) {position=0; return path && strcmp(path,"/ext/test")==0?FR_OK:FR_NO_FILE;}
 FRESULT h743_sd_read_next(void* data,unsigned cap,unsigned* bytes,bool* more) {
     unsigned n=900-position; if(n>cap)n=cap;
@@ -67,7 +70,7 @@ int main(void) {
         if(t.list_active) {t.output_length=0;assert(h743_rpc_transport_pump(&t));}
     }
     t.output_length=0;assert(h743_rpc_transport_feed(&t,packet,writer.bytes_written));
-    assert(t.list_active);h743_rpc_transport_abort(&t);assert(list_closes==1);
+    assert(t.list_active);h743_rpc_transport_abort(&t);assert(list_closes==2);
     assert(h743_rpc_transport_feed(&t,(const uint8_t*)start,strlen(start)));t.output_length=0;
     req=(PB_Main)PB_Main_init_zero;req.command_id=11;req.which_content=PB_Main_storage_md5sum_request_tag;
     req.content.storage_md5sum_request.path="/ext/test";
@@ -84,5 +87,26 @@ int main(void) {
     pb_release(&PB_Main_msg,&hash);
     t.output_length=0;assert(h743_rpc_transport_feed(&t,packet,writer.bytes_written));
     assert(t.md5_active);h743_rpc_transport_abort(&t);assert(closes==2);
+    assert(h743_rpc_transport_feed(&t,(const uint8_t*)start,strlen(start)));t.output_length=0;
+    req=(PB_Main)PB_Main_init_zero;req.command_id=12;req.which_content=PB_Main_storage_list_request_tag;
+    req.content.storage_list_request.path="/ext";req.content.storage_list_request.include_md5=true;
+    writer=pb_ostream_from_buffer(packet,sizeof(packet));
+    assert(pb_encode_ex(&writer,&PB_Main_msg,&req,PB_ENCODE_DELIMITED));
+    assert(h743_rpc_transport_feed(&t,packet,writer.bytes_written));
+    for(unsigned i=0;i<2;i++) {
+        while(!t.output_length) assert(h743_rpc_transport_pump(&t));
+        PB_Main item=PB_Main_init_zero;
+        reader=pb_istream_from_buffer(t.output,t.output_length);
+        assert(pb_decode_ex(&reader,&PB_Main_msg,&item,PB_DECODE_DELIMITED));
+        assert(item.command_id==12 && item.which_content==PB_Main_storage_list_response_tag);
+        assert(item.content.storage_list_response.file_count==1 && item.has_next==(i==0));
+        assert(strcmp(item.content.storage_list_response.file[0].name,i==0?"A.TXT":"B.TXT")==0);
+        assert(strcmp(item.content.storage_list_response.file[0].md5sum,"2001a8e7f4245f2250efa10dac18665f")==0);
+        pb_release(&PB_Main_msg,&item);t.output_length=0;
+        if(t.list_active) assert(h743_rpc_transport_pump(&t));
+    }
+    assert(!t.list_active && list_closes==3);
+    assert(h743_rpc_transport_feed(&t,packet,writer.bytes_written));
+    assert(t.list_hash_active);h743_rpc_transport_abort(&t);assert(list_closes==4);
     return 0;
 }

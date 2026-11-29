@@ -16,6 +16,7 @@ void h743_rpc_transport_abort(H743RpcTransport* t) {
 #ifdef H743_SD
     if(t->read_active) h743_sd_read_close();
     if(t->list_active) h743_sd_list_close();
+    if(t->list_hash_active) mbedtls_md5_free(&t->md5);
     if(t->md5_active) {h743_sd_read_close(); mbedtls_md5_free(&t->md5);}
 #endif
     h743_rpc_transport_reset(t);
@@ -65,24 +66,54 @@ bool h743_rpc_transport_pump(H743RpcTransport* t) {
         t->output_length=out.bytes_written;
         t->read_active=more && result==FR_OK;
     } else if(t->list_active) {
-        char name[256]; uint32_t size=0; bool directory=false,present=false,more=false;
-        FRESULT result=h743_sd_list_next(name,sizeof(name),&size,&directory,&present,&more);
+        FRESULT result=FR_OK; bool present=t->list_entry_pending;
+        if(t->list_hash_active) {
+            uint8_t bytes[512],digest[16]; unsigned received=0; bool more=false;
+            result=h743_sd_read_next(bytes,sizeof(bytes),&received,&more);
+            if(result==FR_OK && mbedtls_md5_update(&t->md5,bytes,received)!=0) result=FR_INT_ERR;
+            if(result==FR_OK && more) return true;
+            if(result==FR_OK && mbedtls_md5_finish(&t->md5,digest)==0) {
+                static const char hex[]="0123456789abcdef";
+                for(unsigned i=0;i<16;i++) {
+                    t->list_digest[2*i]=hex[digest[i]>>4];
+                    t->list_digest[2*i+1]=hex[digest[i]&15];
+                }
+                t->list_digest[32]='\0';
+            } else h743_sd_read_close();
+            mbedtls_md5_free(&t->md5);t->list_hash_active=false;
+            /* Upstream lists the entry even when its digest cannot be read. */
+            result=FR_OK;
+        } else if(!present) {
+            result=h743_sd_list_next(t->list_name,sizeof(t->list_name),&t->list_size,
+                                     &t->list_directory,&present,&t->list_more);
+            t->list_entry_pending=present;
+            t->list_digest[0]='\0';
+            if(result==FR_OK && present && t->list_include_md5 && !t->list_directory &&
+               h743_sd_list_file_open(t->list_name)==FR_OK) {
+                mbedtls_md5_init(&t->md5);
+                if(mbedtls_md5_starts(&t->md5)==0) {t->list_hash_active=true;return true;}
+                mbedtls_md5_free(&t->md5);h743_sd_read_close();
+            }
+        }
         PB_Main response=PB_Main_init_zero;
         response.command_id=t->list_command;
         response.which_content=result==FR_OK?PB_Main_storage_list_response_tag:PB_Main_empty_tag;
         response.command_status=result==FR_OK?PB_CommandStatus_OK:PB_CommandStatus_ERROR_STORAGE_INTERNAL;
-        response.has_next=result==FR_OK && more;
+        response.has_next=result==FR_OK && t->list_more;
         if(result==FR_OK && present) {
             response.content.storage_list_response.file_count=1;
-            response.content.storage_list_response.file[0].name=name;
-            response.content.storage_list_response.file[0].size=size;
-            response.content.storage_list_response.file[0].type=directory?PB_Storage_File_FileType_DIR:PB_Storage_File_FileType_FILE;
+            response.content.storage_list_response.file[0].name=t->list_name;
+            response.content.storage_list_response.file[0].size=t->list_size;
+            response.content.storage_list_response.file[0].type=t->list_directory?PB_Storage_File_FileType_DIR:PB_Storage_File_FileType_FILE;
+            memcpy(response.content.storage_list_response.file[0].md5sum,t->list_digest,sizeof(t->list_digest));
         }
         pb_ostream_t out=pb_ostream_from_buffer(t->output,sizeof(t->output));
         if(!pb_encode_ex(&out,&PB_Main_msg,&response,PB_ENCODE_DELIMITED)) {
             h743_rpc_transport_abort(t);return false;
         }
-        t->output_length=out.bytes_written;t->list_active=more && result==FR_OK;
+        t->output_length=out.bytes_written;t->list_entry_pending=false;
+        t->list_active=t->list_more && result==FR_OK;
+        if(!t->list_active) h743_sd_list_close();
     }
 #else
     (void)t;
@@ -189,9 +220,10 @@ bool h743_rpc_transport_feed(H743RpcTransport* t, const uint8_t* data, size_t si
                     if(!ok) return false;
                     continue;
                 }
-                FRESULT result=md5?FR_INVALID_PARAMETER:h743_sd_list_open(request.content.storage_list_request.path,
+                FRESULT result=h743_sd_list_open(request.content.storage_list_request.path,
                     request.content.storage_list_request.filter_max_size);
                 t->list_command=request.command_id;
+                t->list_include_md5=md5;t->list_entry_pending=false;t->list_more=false;
                 pb_release(&PB_Main_msg,&request);
                 t->expected=0;t->prefix_length=0;t->frame_length=0;
                 if(result==FR_OK) {
@@ -202,8 +234,7 @@ bool h743_rpc_transport_feed(H743RpcTransport* t, const uint8_t* data, size_t si
                 } else {
                     PB_Main error=PB_Main_init_zero;
                     error.command_id=t->list_command;error.which_content=PB_Main_empty_tag;
-                    error.command_status=md5?PB_CommandStatus_ERROR_NOT_IMPLEMENTED:
-                        (result==FR_NO_FILE || result==FR_NO_PATH)?PB_CommandStatus_ERROR_STORAGE_NOT_EXIST:
+                    error.command_status=(result==FR_NO_FILE || result==FR_NO_PATH)?PB_CommandStatus_ERROR_STORAGE_NOT_EXIST:
                         (result==FR_INVALID_NAME)?PB_CommandStatus_ERROR_STORAGE_INVALID_PARAMETER:PB_CommandStatus_ERROR_STORAGE_NOT_READY;
                     uint8_t bytes[64];pb_ostream_t out=pb_ostream_from_buffer(bytes,sizeof(bytes));
                     if(!pb_encode_ex(&out,&PB_Main_msg,&error,PB_ENCODE_DELIMITED) || !append(t,bytes,out.bytes_written)) return false;

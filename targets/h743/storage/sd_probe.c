@@ -18,6 +18,7 @@ static bool read_open;
 static DIR list_dir;
 static FILINFO list_pending;
 static bool list_open, list_has;
+static char list_path[256];
 static uint32_t list_max_size;
 static uint32_t block[128] __attribute__((aligned(32)));
 static uint32_t volume_start, volume_sectors;
@@ -58,7 +59,7 @@ void h743_sd_read_close(void) {
     if(!read_open) return;
     f_close(&read_file);
     read_open=false;
-    f_mount(NULL,"0:",0);
+    if(!list_open) f_mount(NULL,"0:",0);
 }
 FRESULT h743_sd_read_open(const char* path) {
     char name[256];
@@ -82,6 +83,7 @@ FRESULT h743_sd_read_next(void* buffer, unsigned capacity, unsigned* bytes, bool
 }
 void h743_sd_list_close(void) {
     if(!list_open) return;
+    h743_sd_read_close();
     f_closedir(&list_dir); list_open=false; list_has=false;
     f_mount(NULL,"0:",0);
 }
@@ -105,7 +107,7 @@ FRESULT h743_sd_list_open(const char* path,uint32_t max_size) {
     FRESULT result=f_mount(&fs,"0:",1);
     if(result==FR_OK) result=f_opendir(&list_dir,name);
     if(result==FR_OK) {
-        list_open=true;list_max_size=max_size;
+        list_open=true;list_max_size=max_size;strcpy(list_path,name);
         result=list_advance();
         if(result!=FR_OK) h743_sd_list_close();
     } else f_mount(NULL,"0:",0);
@@ -115,14 +117,26 @@ FRESULT h743_sd_list_next(char* name,unsigned capacity,uint32_t* size,bool* dire
                           bool* present,bool* more) {
     if(!list_open || !name || !size || !directory || !present || !more) return FR_INVALID_PARAMETER;
     *present=list_has;
-    if(!list_has) {*more=false;h743_sd_list_close();return FR_OK;}
+    if(!list_has) {*more=false;return FR_OK;}
     size_t len=strlen(list_pending.fname);
     if(len+1>capacity) {h743_sd_list_close();return FR_INVALID_NAME;}
     memcpy(name,list_pending.fname,len+1);
     *size=(uint32_t)list_pending.fsize;*directory=(list_pending.fattrib&AM_DIR)!=0;
     FRESULT result=list_advance();
     *more=result==FR_OK && list_has;
-    if(!*more) h743_sd_list_close();
+    if(result!=FR_OK) h743_sd_list_close();
+    return result;
+}
+FRESULT h743_sd_list_file_open(const char* name) {
+    if(!list_open || read_open || !name || strchr(name,'/') || strchr(name,'\\')) return FR_INVALID_PARAMETER;
+    char path[512];size_t prefix=strlen(list_path), length=strlen(name);
+    bool slash=prefix && list_path[prefix-1]!='/';
+    if(prefix+slash+length+1>sizeof(path)) return FR_INVALID_NAME;
+    memcpy(path,list_path,prefix);
+    if(slash) path[prefix++]='/';
+    memcpy(path+prefix,name,length+1);
+    FRESULT result=f_open(&read_file,path,FA_READ);
+    if(result==FR_OK) read_open=true;
     return result;
 }
 /* Called only by the RPC task; the standalone probe is disabled in RPC builds. */

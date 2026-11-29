@@ -16,6 +16,10 @@ typedef struct {
     uint32_t md5_command;
 #ifdef H743_SD
     mbedtls_md5_context md5;
+    bool list_include_md5, list_hash_active, list_entry_pending, list_more, list_directory;
+    uint32_t list_size;
+    char list_name[256];
+    char list_digest[33];
 #endif
     uint32_t expected;
     unsigned prefix_length;
