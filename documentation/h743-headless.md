@@ -11,7 +11,7 @@ Owner clarified that checked boxes were requested implementation, not completed 
 - [ ] UART console, USB CDC and cache/DMA validation.
 - [ ] Furi threads, mutexes, semaphores, records, events, memory, loader and service tests.
 - [ ] Virtual framebuffer and input, protobuf RPC, qFlipper USB test and microSD.
-- [ ] UART fallback and custom SPI2 master/slave bridge with bounded framing, backpressure and disconnect handling. Stock expansion worker uses UART, not SPI; preserve RPC layer, do not claim native SPI compatibility.
+- [ ] UART-only bridge using upstream expansion protocol, initial 9600 baud and negotiated 115200, bounded framing, backpressure and disconnect handling. No SPI transport. Reject OTG and unsafe update commands on H743.
 - [ ] ESP32-C5 ESP-IDF/NimBLE firmware and compatible GATT services (later milestone).
 - [ ] Authenticated encrypted pairing, local K1 confirmation and USB console passkey; bond reset, no default PIN or unauthenticated RPC fallback.
 - [ ] Android/iOS acceptance tests.
