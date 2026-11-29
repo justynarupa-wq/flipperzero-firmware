@@ -22,9 +22,11 @@ static void scrub(void* context) {(void)context;furi_background();}
 static void supervisor(void* context) {
     (void)context;
     FuriThread* t=furi_thread_alloc_ex("H743Worker",4096,worker,NULL);
+    furi_thread_enable_heap_trace(t);
     furi_thread_start(t);
     furi_check(furi_thread_join(t));
     furi_check(furi_thread_get_return_code(t)==42);
+    furi_check(furi_thread_get_heap_size(t)==0);
     furi_thread_free(t);
     h743_runtime_result=0x46555249U;
     vTaskDelete(NULL);
