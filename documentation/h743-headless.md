@@ -23,3 +23,6 @@ Added [standalone CMake smoke test](../targets/h743/bringup/README.md) with vend
 
 ## Experimental Furi runtime
 See [runtime README](../targets/h743/runtime/README.md). CMake option H743_FURI_RUNTIME=ON selects upstream Furi Core including Thread/EventLoop, adapted original heap, STM32H743 DWT and partial RTC HAL. Source integration and self-test are added; compile and hardware validation remain open. No complete Flipper application, USB or Companion App compatibility is claimed.
+
+## Peripheral probes
+Optional H743_SD and H743_USB builds now select STM32CubeH7 HAL, read-only FatFs/SDMMC1 and a USB CDC echo implementation. Neither build has been compiled or hardware-tested. USB requires authorized VID/PID; no RPC or qFlipper compatibility yet. See targets/h743/storage and targets/h743/usb README files.
