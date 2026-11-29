@@ -12,6 +12,25 @@ static FATFS fs;
 static uint32_t block[128] __attribute__((aligned(32)));
 volatile uint32_t h743_sd_result;
 volatile uint32_t h743_sd_entries;
+volatile uint32_t h743_sd_stage, h743_sd_hal_error;
+volatile uint32_t h743_sd_boot_signature, h743_sd_partition_type, h743_sd_partition_lba;
+static void inspect_boot_sector(void);
+/* Called only by the RPC task; the standalone probe is disabled in RPC builds. */
+bool h743_sd_space(uint64_t* total, uint64_t* free_space) {
+    FATFS* mounted = NULL;
+    DWORD free_clusters = 0;
+    FRESULT result = f_mount(&fs, "0:", 1);
+    h743_sd_result = 0x100U + result;
+    if(result == FR_OK) result = f_getfree("0:", &free_clusters, &mounted);
+    if(result != FR_OK && h743_sd_result == 0x100U) h743_sd_result = 0x200U + result;
+    if(result != FR_OK && initialized) inspect_boot_sector();
+    if(result == FR_OK) {
+        *total = (uint64_t)(mounted->n_fatent - 2U) * mounted->csize * 512U;
+        *free_space = (uint64_t)free_clusters * mounted->csize * 512U;
+    }
+    f_mount(NULL, "0:", 0);
+    return result == FR_OK;
+}
 void HAL_SD_MspInit(SD_HandleTypeDef* h) {
     if(h->Instance!=SDMMC1) return;
     __HAL_RCC_GPIOC_CLK_ENABLE();
@@ -23,10 +42,11 @@ void HAL_SD_MspInit(SD_HandleTypeDef* h) {
     HAL_GPIO_Init(GPIOC,&gpio);
     gpio.Pin=GPIO_PIN_2; HAL_GPIO_Init(GPIOD,&gpio);
 }
-DSTATUS disk_status(BYTE d) {return d || !initialized ? STA_NOINIT : 0;}
+DSTATUS disk_status(BYTE d) {return d || !initialized ? STA_NOINIT : STA_PROTECT;}
 DSTATUS disk_initialize(BYTE d) {
     if(d) return STA_NOINIT;
-    if(initialized) return 0;
+    if(initialized) return disk_status(d);
+    h743_sd_stage=1; h743_sd_hal_error=0;
     sd.Instance=SDMMC1;
     sd.Init.ClockEdge=SDMMC_CLOCK_EDGE_RISING;
     sd.Init.ClockPowerSave=SDMMC_CLOCK_POWER_SAVE_DISABLE;
@@ -44,12 +64,13 @@ DSTATUS disk_initialize(BYTE d) {
     clk.PLL2.PLL2FRACN=0;
     /* PLL source is shared by PLL1/2/3: explicitly select HSI only if all off. */
     if((RCC->PLLCKSELR&RCC_PLLCKSELR_PLLSRC)!=RCC_PLLSOURCE_HSI) {
-        if(RCC->CR&(RCC_CR_PLL1ON|RCC_CR_PLL2ON|RCC_CR_PLL3ON)) return STA_NOINIT;
+        if(RCC->CR&(RCC_CR_PLL1ON|RCC_CR_PLL2ON|RCC_CR_PLL3ON)) {h743_sd_stage=2;return STA_NOINIT;}
         __HAL_RCC_PLL_PLLSOURCE_CONFIG(RCC_PLLSOURCE_HSI);
     }
-    if(HAL_RCCEx_PeriphCLKConfig(&clk)!=HAL_OK) return STA_NOINIT;
+    if(HAL_RCCEx_PeriphCLKConfig(&clk)!=HAL_OK) {h743_sd_stage=3;return STA_NOINIT;}
     sd.Init.ClockDiv=4;
     initialized=HAL_SD_Init(&sd)==HAL_OK;
+    h743_sd_stage=initialized?5:4; h743_sd_hal_error=HAL_SD_GetError(&sd);
     return disk_status(d);
 }
 DRESULT disk_read(BYTE d,BYTE* dst,DWORD sector,UINT count) {
@@ -63,6 +84,15 @@ DRESULT disk_read(BYTE d,BYTE* dst,DWORD sector,UINT count) {
         memcpy(dst,block,512);dst+=512;
     }
     return RES_OK;
+}
+static void inspect_boot_sector(void) {
+    uint8_t sector[512];
+    h743_sd_boot_signature=h743_sd_partition_type=h743_sd_partition_lba=0;
+    if(disk_read(0,sector,0,1)!=RES_OK) return;
+    h743_sd_boot_signature=(uint32_t)sector[510] | ((uint32_t)sector[511]<<8);
+    h743_sd_partition_type=sector[450];
+    h743_sd_partition_lba=(uint32_t)sector[454] | ((uint32_t)sector[455]<<8) |
+        ((uint32_t)sector[456]<<16) | ((uint32_t)sector[457]<<24);
 }
 DRESULT disk_write(BYTE d,const BYTE* src,DWORD s,UINT n) {
     (void)d;(void)src;(void)s;(void)n;return RES_WRPRT;

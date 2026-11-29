@@ -109,7 +109,7 @@ int main(void) {
 #elif defined(H743_FURI_SMOKE)
     h743_furi_smoke_start();
 #endif
-#ifdef H743_SD
+#if defined(H743_SD) && !defined(H743_RPC)
     extern void h743_sd_probe_start(void);
     h743_sd_probe_start();
 #endif

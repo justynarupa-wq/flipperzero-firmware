@@ -4,6 +4,12 @@
 #include <pb_decode.h>
 #include <pb_encode.h>
 #include <string.h>
+#include <stdio.h>
+#ifdef H743_SD
+extern bool h743_sd_space(uint64_t* total, uint64_t* free_space);
+extern volatile uint32_t h743_sd_result, h743_sd_stage, h743_sd_hal_error;
+extern volatile uint32_t h743_sd_boot_signature, h743_sd_partition_type, h743_sd_partition_lba;
+#endif
 
 bool h743_rpc_process(const uint8_t* input, size_t input_size, uint8_t* output,
                       size_t output_capacity, size_t* output_size, bool* close_session,
@@ -21,6 +27,25 @@ bool h743_rpc_process(const uint8_t* input, size_t input_size, uint8_t* output,
     }
     response.command_id = request.command_id;
     response.which_content = PB_Main_empty_tag;
+#ifdef H743_SD
+    if(!request.has_next && request.which_content == PB_Main_property_get_request_tag &&
+       request.content.property_get_request.key &&
+       strcmp(request.content.property_get_request.key, "h743.storage.status") == 0) {
+        char status[96];
+        snprintf(status, sizeof(status), "%lu,%lu,%lu,%lu,%lu,%lu", (unsigned long)h743_sd_result,
+                 (unsigned long)h743_sd_stage, (unsigned long)h743_sd_hal_error,
+                 (unsigned long)h743_sd_boot_signature, (unsigned long)h743_sd_partition_type,
+                 (unsigned long)h743_sd_partition_lba);
+        response.which_content = PB_Main_property_get_response_tag;
+        response.content.property_get_response.key = "h743.storage.status";
+        response.content.property_get_response.value = status;
+        pb_ostream_t out = pb_ostream_from_buffer(output, output_capacity);
+        bool ok = pb_encode_ex(&out, &PB_Main_msg, &response, PB_ENCODE_DELIMITED);
+        if(ok) *output_size = out.bytes_written;
+        pb_release(&PB_Main_msg, &request);
+        return ok;
+    }
+#endif
     if(!request.has_next && request.which_content == PB_Main_property_get_request_tag &&
        request.content.property_get_request.key &&
        strcmp(request.content.property_get_request.key, "devinfo") == 0) {
@@ -54,9 +79,23 @@ bool h743_rpc_process(const uint8_t* input, size_t input_size, uint8_t* output,
     } else if(request.which_content == PB_Main_system_ping_request_tag) {
         response.which_content = PB_Main_system_ping_response_tag;
         response.content.system_ping_response.data = request.content.system_ping_request.data;
-    } else if(request.which_content == PB_Main_storage_info_request_tag ||
-              request.which_content == PB_Main_storage_stat_request_tag) {
-        /* Storage is not yet mounted by this RPC service. */
+    } else if(request.which_content == PB_Main_storage_info_request_tag) {
+        response.command_status = PB_CommandStatus_ERROR_STORAGE_NOT_READY;
+#ifdef H743_SD
+        const char* path = request.content.storage_info_request.path;
+        if(path && (strcmp(path, "/ext") == 0 || strcmp(path, "/ext/") == 0)) {
+            uint64_t total, free_space;
+            if(h743_sd_space(&total, &free_space)) {
+                response.command_status = PB_CommandStatus_OK;
+                response.which_content = PB_Main_storage_info_response_tag;
+                response.content.storage_info_response.total_space = total;
+                response.content.storage_info_response.free_space = free_space;
+            }
+        } else {
+            response.command_status = PB_CommandStatus_ERROR_STORAGE_INVALID_PARAMETER;
+        }
+#endif
+    } else if(request.which_content == PB_Main_storage_stat_request_tag) {
         response.command_status = PB_CommandStatus_ERROR_STORAGE_NOT_READY;
     } else if(request.which_content == PB_Main_system_get_datetime_request_tag) {
         response.which_content = PB_Main_system_get_datetime_response_tag;

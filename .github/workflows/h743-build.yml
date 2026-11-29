@@ -37,6 +37,10 @@ jobs:
               lib/nanopb/pb_decode.c /tmp/h743-proto/*.pb.c -o "/tmp/h743-${test}-test"
             "/tmp/h743-${test}-test"
           done
+          cc -std=c11 -Wall -Wextra -Werror -DPB_ENABLE_MALLOC -DH743_SD -Ilib/nanopb -I/tmp/h743-proto -Itargets/h743/usb \
+            targets/h743/usb/rpc_core.c targets/h743/usb/test_rpc_core.c targets/h743/usb/test_rpc_clock_stub.c \
+            lib/nanopb/pb_common.c lib/nanopb/pb_encode.c lib/nanopb/pb_decode.c /tmp/h743-proto/*.pb.c -o /tmp/h743-rpc-sd-test
+          /tmp/h743-rpc-sd-test
   build:
     runs-on: ubuntu-latest
     strategy:
@@ -53,6 +57,8 @@ jobs:
             flags: "-DH743_FURI_RUNTIME=ON -DH743_USB=ON -DH743_USB_VID=0x0000 -DH743_USB_PID=0x0000"
           - name: rpc-compile-only
             flags: "-DH743_FURI_RUNTIME=ON -DH743_USB=ON -DH743_RPC=ON -DH743_USB_VID=0x0000 -DH743_USB_PID=0x0000"
+          - name: rpc-sd-compile-only
+            flags: "-DH743_FURI_RUNTIME=ON -DH743_USB=ON -DH743_RPC=ON -DH743_SD=ON -DH743_USB_VID=0x0000 -DH743_USB_PID=0x0000"
           - name: headless
             flags: "-DH743_FURI_SMOKE=OFF -DH743_HEADLESS=ON"
           - name: canvas
@@ -69,10 +75,10 @@ jobs:
         with:
           submodules: false
       - uses: actions/setup-python@v5
-        if: matrix.name == 'rpc-compile-only'
+        if: startsWith(matrix.name, 'rpc-')
         with:
           python-version: '3.11'
-      - if: matrix.name == 'rpc-compile-only'
+      - if: startsWith(matrix.name, 'rpc-')
         run: |
           git submodule update --init lib/nanopb assets/protobuf
           python -m pip install 'setuptools<81' 'protobuf<6' 'grpcio-tools==1.71.2'

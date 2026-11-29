@@ -4,6 +4,13 @@
 #include <pb_decode.h>
 #include <pb_encode.h>
 #include <string.h>
+#ifdef H743_SD
+volatile uint32_t h743_sd_result, h743_sd_stage, h743_sd_hal_error;
+volatile uint32_t h743_sd_boot_signature, h743_sd_partition_type, h743_sd_partition_lba;
+bool h743_sd_space(uint64_t* total, uint64_t* free_space) {
+    *total = 8000000000ULL; *free_space = 2000000000ULL; return true;
+}
+#endif
 
 static PB_Main exchange(PB_Main* request, bool* close) {
     uint8_t in[512], out[512];
@@ -28,6 +35,20 @@ int main(void) {
     assert(!close && response.which_content == PB_Main_system_protobuf_version_response_tag);
     assert(response.content.system_protobuf_version_response.minor == 25);
     pb_release(&PB_Main_msg, &response);
+#ifdef H743_SD
+    request.which_content = PB_Main_storage_info_request_tag;
+    request.content.storage_info_request.path = "/ext";
+    response = exchange(&request, &close);
+    assert(response.which_content == PB_Main_storage_info_response_tag &&
+           response.content.storage_info_response.total_space == 8000000000ULL &&
+           response.content.storage_info_response.free_space == 2000000000ULL);
+    pb_release(&PB_Main_msg, &response);
+    request.content.storage_info_request.path = "/int";
+    response = exchange(&request, &close);
+    assert(response.command_status == PB_CommandStatus_ERROR_STORAGE_INVALID_PARAMETER);
+    pb_release(&PB_Main_msg, &response);
+    request.content.storage_info_request.path = NULL;
+#endif
     request.which_content = PB_Main_system_ping_request_tag;
     response = exchange(&request, &close);
     assert(!close && response.which_content == PB_Main_system_ping_response_tag);

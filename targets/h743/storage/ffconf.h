@@ -1,7 +1,8 @@
 #pragma once
 /* Initial non-destructive single-owner FatFs probe. */
 #define _FFCONF 68300
-#define _FS_READONLY 1
+/* FatFs gates f_getfree behind write support. The disk layer remains write-protected. */
+#define _FS_READONLY 0
 #define _FS_MINIMIZE 0
 #define _USE_STRFUNC 0
 #define _USE_FIND 0
