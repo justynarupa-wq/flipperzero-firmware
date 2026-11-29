@@ -91,6 +91,10 @@ int main(void) {
     extern void h743_usb_probe_start(void);
     h743_usb_probe_start();
 #endif
+#ifdef H743_HEADLESS
+    extern void h743_gui_probe_start(void);
+    h743_gui_probe_start();
+#endif
     vTaskStartScheduler(); bringup_panic();
     return 0;
 }
