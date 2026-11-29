@@ -7,6 +7,9 @@
 #include <stdint.h>
 #include <stdbool.h>
 #include <string.h>
+#ifdef H743_RPC
+#include "rpc_transport.h"
+#endif
 #ifndef H743_USB_VID
 #error Set an authorized USB VID/PID for your device
 #endif
@@ -22,9 +25,13 @@ static USBD_HandleTypeDef usb;
 static PCD_HandleTypeDef pcd;
 static uint8_t rx[64],tx[64];
 static volatile bool pending,configured;
+#ifdef H743_RPC
+static volatile bool terminal_open, rx_armed;
+#endif
 static volatile uint32_t generation;
 static volatile uint16_t length;
 volatile uint32_t h743_usb_result;
+volatile uint32_t h743_usb_stack_free_words;
 static uint8_t line[7]={0x00,0xC2,0x01,0,0,0,8};
 static uint8_t device_desc[]={18,1,0,2,2,0,0,64,H743_USB_VID&255,H743_USB_VID>>8,H743_USB_PID&255,H743_USB_PID>>8,0,1,1,2,3,1};
 static uint8_t lang[]={4,3,9,4};
@@ -33,26 +40,48 @@ static uint8_t* desc_device(USBD_SpeedTypeDef speed,uint16_t* n){(void)speed;*n=
 static uint8_t* desc_lang(USBD_SpeedTypeDef speed,uint16_t* n){(void)speed;*n=sizeof(lang);return lang;}
 static uint8_t* str(const char* s,uint16_t* n){USBD_GetString((uint8_t*)s,string,n);return string;}
 #define DESC(name,value) static uint8_t* name(USBD_SpeedTypeDef speed,uint16_t* n){(void)speed;return str(value,n);}
+#ifdef H743_RPC
+DESC(manufacturer,"Flipper Devices Inc.")
+DESC(product,"Flipper Control Virtual ComPort")
+#else
 DESC(manufacturer,"H743 development")
 DESC(product,"H743 CDC probe")
+#endif
 DESC(serial,"H743-PROBE")
 DESC(config,"CDC")
 DESC(interface,"CDC ACM")
 static USBD_DescriptorsTypeDef descriptors={desc_device,desc_lang,manufacturer,product,serial,config,interface};
 static int8_t cdc_init(void){
     generation++;pending=false;configured=true;
+#ifdef H743_RPC
+    terminal_open=false;rx_armed=true;
+#endif
     USBD_CDC_SetTxBuffer(&usb,tx,0);
     USBD_CDC_SetRxBuffer(&usb,rx);
     return USBD_OK;
 }
-static int8_t cdc_deinit(void){generation++;configured=false;pending=false;return USBD_OK;}
+static int8_t cdc_deinit(void){generation++;configured=false;pending=false;
+#ifdef H743_RPC
+    terminal_open=false;rx_armed=false;
+#endif
+    return USBD_OK;}
 static int8_t cdc_control(uint8_t cmd,uint8_t* buf,uint16_t len){
     if(cmd==CDC_SET_LINE_CODING && len==7) memcpy(line,buf,7);
     if(cmd==CDC_GET_LINE_CODING && len==7) memcpy(buf,line,7);
+#ifdef H743_RPC
+    if(cmd==CDC_SET_CONTROL_LINE_STATE && len==0) {
+        const USBD_SetupReqTypedef* req=(const USBD_SetupReqTypedef*)buf;
+        bool open=(req->wValue & 1U)!=0;
+        if(open!=terminal_open) {terminal_open=open;generation++;pending=false;}
+    }
+#endif
     return USBD_OK;
 }
 static int8_t cdc_receive(uint8_t* buf,uint32_t* len){
     (void)buf;
+#ifdef H743_RPC
+    rx_armed=false;
+#endif
     if(*len>sizeof(rx) || pending) return USBD_FAIL;
     length=(uint16_t)*len;pending=true;
     /* NAK next packet until task has transmitted this one. */
@@ -122,6 +151,71 @@ static void probe(void* arg){
         h743_usb_result=1;vTaskDelete(NULL);return;
     }
     h743_usb_result=0x55534249U;
+#ifdef H743_RPC
+    static H743RpcTransport transport;
+    uint8_t packet[64]; size_t offset=0, sent=0;
+    bool sending=false, rearm=false; uint32_t epoch=0;
+    h743_rpc_transport_reset(&transport);
+    for(;;) {
+        taskENTER_CRITICAL();
+        const uint32_t current=generation;
+        const bool connected=configured && terminal_open;
+        taskEXIT_CRITICAL();
+        if(!connected || current!=epoch) {
+            h743_rpc_transport_abort(&transport);
+            offset=sent=0; sending=false; rearm=connected; epoch=current;
+            if(connected) {
+                static const char prompt[]="\r\n\r\n>: ";
+                memcpy(transport.output,prompt,sizeof(prompt)-1);
+                transport.output_length=sizeof(prompt)-1;
+            }
+            vTaskDelay(1); continue;
+        }
+        size_t received=0;
+        taskENTER_CRITICAL();
+        if(configured && generation==epoch && pending && !rearm && !sending &&
+           offset==transport.output_length) {
+            received=length; memcpy(packet,rx,received); pending=false; rearm=true;
+        }
+        taskEXIT_CRITICAL();
+        if(rearm && received) {
+            transport.output_length=0; offset=0;
+            if(!h743_rpc_transport_feed(&transport,packet,received)) {
+                h743_rpc_transport_abort(&transport);
+            }
+        }
+        taskENTER_CRITICAL();
+        USBD_CDC_HandleTypeDef* cls=usb.pClassData;
+        if(configured && generation==epoch && cls) {
+            if(sending && !cls->TxState) {offset+=sent; sending=false;}
+            if(!sending && offset<transport.output_length) {
+                sent=transport.output_length-offset;
+                if(sent>sizeof(tx)) sent=sizeof(tx);
+                memcpy(tx,transport.output+offset,sent);
+                USBD_CDC_SetTxBuffer(&usb,tx,sent);
+                sending=USBD_CDC_TransmitPacket(&usb)==USBD_OK;
+            } else if(!sending && rearm && !transport.read_active && !transport.list_active && !transport.md5_active && offset==transport.output_length) {
+                transport.output_length=0; offset=0;
+                if(!pending && !rx_armed) {
+                    USBD_CDC_SetRxBuffer(&usb,rx);
+                    if(USBD_CDC_ReceivePacket(&usb)==USBD_OK) rx_armed=true;
+                }
+                if(pending || rx_armed) rearm=false;
+            }
+        }
+        taskEXIT_CRITICAL();
+        if(!sending && (transport.read_active || transport.list_active || transport.md5_active) && offset==transport.output_length) {
+            transport.output_length=0; offset=0;
+            if(!h743_rpc_transport_pump(&transport)) h743_rpc_transport_abort(&transport);
+        }
+        if(transport.dfu_requested && !sending && offset==transport.output_length) {
+            extern void h743_request_dfu(void);
+            h743_request_dfu();
+        }
+        h743_usb_stack_free_words=uxTaskGetStackHighWaterMark(NULL);
+        vTaskDelay(1);
+    }
+#else
     bool sending=false;uint32_t epoch=0;
     for(;;){
         taskENTER_CRITICAL();
@@ -140,5 +234,7 @@ static void probe(void* arg){
         taskEXIT_CRITICAL();
         vTaskDelay(1);
     }
+#endif
 }
-void h743_usb_probe_start(void){configASSERT(xTaskCreate(probe,"CDCProbe",1024,NULL,3,NULL)==pdPASS);}
+/* FatFs LFN stat and protobuf decoding can nest over 4 KiB of stack. */
+void h743_usb_probe_start(void){configASSERT(xTaskCreate(probe,"CDCProbe",2048,NULL,3,NULL)==pdPASS);}

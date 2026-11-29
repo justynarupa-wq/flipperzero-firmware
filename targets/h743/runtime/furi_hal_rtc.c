@@ -92,15 +92,19 @@ void furi_hal_rtc_set_datetime(DateTime* dt) {
     furi_hal_rtc_sync_shadow();
     __set_PRIMASK(mask);
 }
-void furi_hal_rtc_get_datetime(DateTime* dt) {
-    if(!dt || !calendar_ready) bringup_panic();
+bool h743_rtc_try_get_datetime(DateTime* dt) {
+    if(!dt || !calendar_ready) return false;
     uint32_t mask=__get_PRIMASK(); __disable_irq();
     uint32_t time=RTC->TR,date=RTC->DR;
     __set_PRIMASK(mask);
     *dt=(DateTime){.hour=unbcd((time>>16)&0x3F),.minute=unbcd((time>>8)&0x7F),
         .second=unbcd(time&0x7F),.year=2000+unbcd((date>>16)&0xFF),
         .month=unbcd((date>>8)&0x1F),.day=unbcd(date&0x3F),.weekday=(date>>13)&7U};
-    if(!datetime_validate_datetime(dt)) bringup_panic();
+    return datetime_validate_datetime(dt) &&
+        dt->day<=datetime_get_days_per_month(datetime_is_leap_year(dt->year),dt->month);
+}
+void furi_hal_rtc_get_datetime(DateTime* dt) {
+    if(!h743_rtc_try_get_datetime(dt)) bringup_panic();
 }
 uint32_t furi_hal_rtc_get_timestamp(void) {
     DateTime dt; furi_hal_rtc_get_datetime(&dt); return datetime_datetime_to_timestamp(&dt);

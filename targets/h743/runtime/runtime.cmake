@@ -19,4 +19,4 @@ target_include_directories(h743_bringup.elf PRIVATE "${RUNTIME}" "${ROOT}/furi"
   "${ROOT}/lib" "${ROOT}/lib/mlib" "${ROOT}/lib/FreeRTOS-glue"
   "${ROOT}/targets/furi_hal_include" "${ROOT}/targets/f7/furi_hal")
 target_compile_definitions(h743_bringup.elf PRIVATE H743_FURI_RUNTIME=1)
-target_compile_options(h743_bringup.elf PRIVATE -include stdlib.h -include assert.h -fno-builtin-malloc -fno-builtin-calloc -fno-builtin-realloc -fno-builtin-free)
+target_compile_options(h743_bringup.elf PRIVATE "SHELL:-include stdlib.h" "SHELL:-include assert.h" -fno-builtin-malloc -fno-builtin-calloc -fno-builtin-realloc -fno-builtin-free)
