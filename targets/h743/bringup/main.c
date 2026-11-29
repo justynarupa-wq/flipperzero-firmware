@@ -91,7 +91,10 @@ int main(void) {
     extern void h743_usb_probe_start(void);
     h743_usb_probe_start();
 #endif
-#ifdef H743_HEADLESS
+#ifdef H743_CANVAS
+    extern void h743_canvas_probe_start(void);
+    h743_canvas_probe_start();
+#elif defined(H743_HEADLESS)
     extern void h743_gui_probe_start(void);
     h743_gui_probe_start();
 #endif
