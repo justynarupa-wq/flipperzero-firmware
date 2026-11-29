@@ -5,6 +5,9 @@
 #include "queue.h"
 #include "stream_buffer.h"
 #include "h743_serial.h"
+#ifdef H743_FURI_SMOKE
+#include "furi_smoke.h"
+#endif
 #include "expansion_protocol.h"
 static QueueHandle_t activity;
 static TickType_t deadline;
@@ -74,6 +77,9 @@ int main(void) {
     activity=xQueueCreate(1,sizeof(uint8_t)); configASSERT(activity);
     configASSERT(xTaskCreate(bridge_task,"bridge",512,NULL,2,NULL)==pdPASS);
     configASSERT(xTaskCreate(led_task,"led",256,NULL,2,NULL)==pdPASS);
+#ifdef H743_FURI_SMOKE
+    h743_furi_smoke_start();
+#endif
     vTaskStartScheduler(); bringup_panic();
     return 0;
 }
