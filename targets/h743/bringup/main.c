@@ -81,6 +81,14 @@ static void bridge_task(void *arg) {
 static void led_task(void *arg) {
     (void)arg; uint8_t signal;
     for (;;) {
+#ifdef H743_FURI_RUNTIME
+        extern volatile uint32_t h743_runtime_result;
+        if(h743_runtime_result == 0x46555249U) {
+            GPIOE->ODR ^= 1U<<3;
+            vTaskDelay(pdMS_TO_TICKS(100));
+            continue;
+        }
+#endif
         bool linked=xQueueReceive(activity,&signal,pdMS_TO_TICKS(500))==pdTRUE;
         GPIOE->ODR ^= 1U<<3;
         vTaskDelay(pdMS_TO_TICKS(linked?50:500));

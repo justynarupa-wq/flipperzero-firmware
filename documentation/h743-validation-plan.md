@@ -15,3 +15,7 @@ Keep each gate independently reproducible. A source file or CMake option does no
 Record exact commit, build options, toolchain version and board revision for every hardware test. Keep unverified features marked pending. Do not enable remote command execution, RF operations or device update paths as part of these validation gates.
 
 The standalone runtime, runtime plus USB probe, and runtime plus headless canvas configurations also compiled locally with these dependencies. The USB build used 0x0000 dummy identifiers for compilation only and must not be flashed. Compilation is not evidence of USB enumeration, RPC, or a complete FBT target.
+
+## Runtime smoke test, 2026-11-29
+
+The owner confirmed a WeAct STM32H743VIT6 board and reported rapid LED blinking after reset of the flashed `H743_FURI_RUNTIME=ON` image, based on commit `69c1a128` plus the LED success indicator in `main.c`. That indicator is enabled only after the runtime smoke test sets its success value, following the thread, heap, event loop and DWT checks. The 53,592-byte image had SHA-256 `a0604a84865fcdbc7032ee1a1eb614cf924a48531054331e620abf6e092aba41`, matching the DFU readback. Built on Windows using ARM GNU 12.2.1 and STM32CubeH7 v1.11.2. This is a user-reported LED observation, not a debugger readout or a reliability, USB, GUI, RPC or qFlipper test; exact board revision and measured timing remain unrecorded.
