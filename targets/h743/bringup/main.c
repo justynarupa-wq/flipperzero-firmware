@@ -77,7 +77,10 @@ int main(void) {
     activity=xQueueCreate(1,sizeof(uint8_t)); configASSERT(activity);
     configASSERT(xTaskCreate(bridge_task,"bridge",512,NULL,2,NULL)==pdPASS);
     configASSERT(xTaskCreate(led_task,"led",256,NULL,2,NULL)==pdPASS);
-#ifdef H743_FURI_SMOKE
+#ifdef H743_FURI_RUNTIME
+    extern void h743_runtime_start(void);
+    h743_runtime_start();
+#elif defined(H743_FURI_SMOKE)
     h743_furi_smoke_start();
 #endif
     vTaskStartScheduler(); bringup_panic();
