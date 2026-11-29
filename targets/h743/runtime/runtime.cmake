@@ -9,11 +9,11 @@ string(APPEND HEAP_SRC "\nsize_t h743_heap_payload_size(const void* ptr) { const
 file(WRITE "${CMAKE_CURRENT_BINARY_DIR}/h743_heap.c" "${HEAP_SRC}")
 file(GLOB CORE CONFIGURE_DEPENDS "${ROOT}/furi/core/*.c")
 list(FILTER CORE EXCLUDE REGEX "/(check|memmgr|memmgr_heap)\\.c$")
-target_sources(h743_bringup.elf PRIVATE ${CORE} "${ROOT}/furi/furi.c"
+target_sources(h743_bringup.elf PRIVATE ${CORE} "${ROOT}/furi/furi.c" "${ROOT}/lib/datetime/datetime.c"
   "${CMAKE_CURRENT_BINARY_DIR}/h743_heap.c"
   "${RUNTIME}/runtime_support.c" "${RUNTIME}/runtime_test.c"
   "${RUNTIME}/furi_hal_rtc.c" "${RUNTIME}/furi_hal_cortex.c")
-target_include_directories(h743_bringup.elf PRIVATE "${RUNTIME}" "${ROOT}/furi"
+target_include_directories(h743_bringup.elf PRIVATE "${RUNTIME}" "${ROOT}/furi" "${ROOT}/furi/core"
   "${ROOT}/lib" "${ROOT}/lib/mlib" "${ROOT}/lib/FreeRTOS-glue"
   "${ROOT}/targets/furi_hal_include" "${ROOT}/targets/f7/furi_hal")
 target_compile_definitions(h743_bringup.elf PRIVATE H743_FURI_RUNTIME=1)
