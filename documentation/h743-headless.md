@@ -17,3 +17,6 @@ Owner clarified that checked boxes were requested implementation, not completed 
 - [ ] Android/iOS acceptance tests.
 
 Do not merge until builds and hardware acceptance tests pass. Disable stock update/DFU commands until dedicated H743 implementation is validated. Board header constants are not a complete FBT target.
+
+## Bring-up implementation
+Added [standalone CMake smoke test](../targets/h743/bringup/README.md) with vendor CMSIS startup, AXI SRAM linker map, Cortex-M7 FreeRTOS port, two tasks and UART expansion heartbeat/baud negotiation. ESP32-C5 has a corresponding heartbeat probe. Both builds and hardware acceptance remain pending. Initial clock is HSI 64 MHz, not 480 MHz. The full FBT target, interrupt-driven serial HAL, USB CDC, Furi core and RPC remain unimplemented; no application or security functionality is claimed. No physical LCD, CC1101 or NFC in initial build.
