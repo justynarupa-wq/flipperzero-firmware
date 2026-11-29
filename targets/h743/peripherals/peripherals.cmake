@@ -16,6 +16,7 @@ endif()
 if(H743_USB)
   set(USB "${CUBE_H7}/Middlewares/ST/STM32_USB_Device_Library")
   target_sources(h743_bringup.elf PRIVATE "${ROOT}/targets/h743/usb/cdc_probe.c"
+    "${ROOT}/targets/h743/usb/rpc_start.c"
     "${HAL}/Src/stm32h7xx_hal_pcd.c" "${HAL}/Src/stm32h7xx_hal_pcd_ex.c"
     "${HAL}/Src/stm32h7xx_ll_usb.c"
     "${USB}/Core/Src/usbd_core.c" "${USB}/Core/Src/usbd_ctlreq.c"
