@@ -3,6 +3,8 @@
 #include "FreeRTOS.h"
 #include "task.h"
 #include "queue.h"
+#include "stream_buffer.h"
+#include "h743_serial.h"
 #include "expansion_protocol.h"
 static QueueHandle_t activity;
 static TickType_t deadline;
@@ -11,12 +13,7 @@ void vApplicationMallocFailedHook(void) { bringup_panic(); }
 void vApplicationStackOverflowHook(TaskHandle_t task, char *name) {
     (void)task; (void)name; bringup_panic();
 }
-static void uart_baud(uint32_t baud) {
-    USART1->CR1 = 0;
-    /* USART16 clock explicitly selected as HSI below (64 MHz). */
-    USART1->BRR = (64000000U + baud/2U)/baud;
-    USART1->CR1 = USART_CR1_TE | USART_CR1_RE | USART_CR1_UE;
-}
+
 static void board_init(void) {
     RCC->CR |= RCC_CR_HSION;
     while (!(RCC->CR & RCC_CR_HSIRDY)) {}
@@ -26,45 +23,20 @@ static void board_init(void) {
     while (!(RCC->CR & RCC_CR_HSIDIVF)) {}
     SystemCoreClockUpdate();
     RCC->AHB4ENR |= RCC_AHB4ENR_GPIOAEN | RCC_AHB4ENR_GPIOEEN;
-    RCC->APB2ENR |= RCC_APB2ENR_USART1EN;
-    (void)RCC->APB2ENR;
-    RCC->D2CCIP2R = (RCC->D2CCIP2R & ~RCC_D2CCIP2R_USART16SEL) |
-        (3U << RCC_D2CCIP2R_USART16SEL_Pos);
-    GPIOA->MODER = (GPIOA->MODER & ~((3U<<18)|(3U<<20))) | (2U<<18)|(2U<<20);
-    GPIOA->AFR[1] = (GPIOA->AFR[1] & ~((15U<<4)|(15U<<8))) | (7U<<4)|(7U<<8);
     GPIOE->MODER = (GPIOE->MODER & ~(3U<<6)) | (1U<<6);
-    uart_baud(9600);
+    h743_serial_init();
 }
 static size_t read_cb(uint8_t *dst, size_t n, void *ctx) {
-    (void)ctx; size_t i=0;
-    while(i<n) {
-        if ((int32_t)(xTaskGetTickCount()-deadline)>=0) break;
-        if (USART1->ISR & (USART_ISR_ORE|USART_ISR_FE|USART_ISR_NE)) {
-            USART1->ICR = USART_ICR_ORECF|USART_ICR_FECF|USART_ICR_NECF;
-            return 0;
-        }
-        if (USART1->ISR & USART_ISR_RXNE_RXFNE) dst[i++]=(uint8_t)USART1->RDR;
-        else taskYIELD();
-    }
-    return i;
+    (void)ctx;
+    return h743_serial_read(dst,n,deadline);
 }
 static size_t write_cb(const uint8_t *src, size_t n, void *ctx) {
-    (void)ctx; size_t i=0; TickType_t end=xTaskGetTickCount()+pdMS_TO_TICKS(100);
-    while(i<n) {
-        if ((int32_t)(xTaskGetTickCount()-end)>=0) break;
-        if (USART1->ISR & USART_ISR_TXE_TXFNF) USART1->TDR=src[i++];
-        else vTaskDelay(1);
-    }
-    return i;
+    (void)ctx;
+    return h743_serial_write(src,n,xTaskGetTickCount()+pdMS_TO_TICKS(100));
 }
 static bool send_frame(const ExpansionFrame *f) {
     if(expansion_protocol_encode(f,write_cb,NULL)!=ExpansionProtocolStatusOk) return false;
-    TickType_t end=xTaskGetTickCount()+pdMS_TO_TICKS(100);
-    while(!(USART1->ISR & USART_ISR_TC)) {
-        if((int32_t)(xTaskGetTickCount()-end)>=0) return false;
-        vTaskDelay(1);
-    }
-    return true;
+    return h743_serial_drain(xTaskGetTickCount()+pdMS_TO_TICKS(100));
 }
 static bool receive_frame(ExpansionFrame *f) {
     deadline=xTaskGetTickCount()+pdMS_TO_TICKS(EXPANSION_PROTOCOL_TIMEOUT_MS);
@@ -74,13 +46,13 @@ static void bridge_task(void *arg) {
     (void)arg;
     const ExpansionFrame heartbeat={.header.type=ExpansionFrameTypeHeartbeat};
     for (;;) {
-        uart_baud(9600);
+        h743_serial_baud(9600);
         ExpansionFrame f={0};
         if(send_frame(&heartbeat) && receive_frame(&f) &&
            f.header.type==ExpansionFrameTypeBaudRate && f.content.baud_rate.baud==115200) {
             const ExpansionFrame ok={.header.type=ExpansionFrameTypeStatus,.content.status.error=ExpansionFrameErrorNone};
             if(send_frame(&ok)) {
-                uart_baud(115200);
+                h743_serial_baud(115200);
                 while(receive_frame(&f) && f.header.type==ExpansionFrameTypeHeartbeat && send_frame(&heartbeat)) {
                     uint8_t signal=1; xQueueOverwrite(activity,&signal);
                 }
