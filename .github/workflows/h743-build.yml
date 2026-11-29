@@ -12,12 +12,31 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: git submodule update --init lib/nanopb assets/protobuf
+      - run: python -m pip install 'setuptools<81' 'protobuf<6' 'grpcio-tools==1.71.2'
+      - name: Generate protocol bindings
+        run: |
+          mkdir -p /tmp/h743-proto
+          python lib/nanopb/generator/nanopb_generator.py -I assets/protobuf -D /tmp/h743-proto assets/protobuf/*.proto
       - name: Test framebuffer diagnostics
         run: python3 -m unittest discover -s targets/h743/headless -p 'test_*.py'
       - name: Test RPC start command parser
         run: |
           cc -std=c11 -Wall -Wextra -Werror targets/h743/usb/rpc_start.c targets/h743/usb/test_rpc_start.c -o /tmp/h743-rpc-start-test
           /tmp/h743-rpc-start-test
+      - name: Test RPC messages and streaming transport
+        run: |
+          for test in rpc_core rpc_transport; do
+            cc -std=c11 -Wall -Wextra -Werror -DPB_ENABLE_MALLOC -Ilib/nanopb -I/tmp/h743-proto -Itargets/h743/usb \
+              targets/h743/usb/rpc_core.c targets/h743/usb/rpc_start.c targets/h743/usb/rpc_transport.c \
+              targets/h743/usb/test_rpc_clock_stub.c \
+              "targets/h743/usb/test_${test}.c" lib/nanopb/pb_common.c lib/nanopb/pb_encode.c \
+              lib/nanopb/pb_decode.c /tmp/h743-proto/*.pb.c -o "/tmp/h743-${test}-test"
+            "/tmp/h743-${test}-test"
+          done
   build:
     runs-on: ubuntu-latest
     strategy:
@@ -32,6 +51,8 @@ jobs:
             flags: "-DH743_FURI_RUNTIME=ON"
           - name: runtime-usb-compile-only
             flags: "-DH743_FURI_RUNTIME=ON -DH743_USB=ON -DH743_USB_VID=0x0000 -DH743_USB_PID=0x0000"
+          - name: rpc-compile-only
+            flags: "-DH743_FURI_RUNTIME=ON -DH743_USB=ON -DH743_RPC=ON -DH743_USB_VID=0x0000 -DH743_USB_PID=0x0000"
           - name: headless
             flags: "-DH743_FURI_SMOKE=OFF -DH743_HEADLESS=ON"
           - name: canvas
@@ -47,6 +68,14 @@ jobs:
       - uses: actions/checkout@v4
         with:
           submodules: false
+      - uses: actions/setup-python@v5
+        if: matrix.name == 'rpc-compile-only'
+        with:
+          python-version: '3.11'
+      - if: matrix.name == 'rpc-compile-only'
+        run: |
+          git submodule update --init lib/nanopb assets/protobuf
+          python -m pip install 'setuptools<81' 'protobuf<6' 'grpcio-tools==1.71.2'
       - run: git submodule update --init --recursive lib/FreeRTOS-Kernel lib/mlib lib/heatshrink
       - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends gcc-arm-none-eabi libnewlib-arm-none-eabi ninja-build cmake
       - run: |

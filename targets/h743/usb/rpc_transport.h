@@ -1,0 +1,18 @@
+#pragma once
+#include "rpc_start.h"
+
+typedef struct {
+    H743RpcStart start;
+    bool active;
+    bool dfu_requested;
+    uint32_t expected;
+    unsigned prefix_length;
+    size_t frame_length;
+    uint8_t frame[512];
+    size_t output_length;
+    uint8_t output[1024];
+} H743RpcTransport;
+
+void h743_rpc_transport_reset(H743RpcTransport* transport);
+/* False invalidates the session; caller must close or reset the USB transport. */
+bool h743_rpc_transport_feed(H743RpcTransport* transport, const uint8_t* data, size_t size);
