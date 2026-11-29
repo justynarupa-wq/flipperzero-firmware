@@ -3,7 +3,7 @@
 Baseline: upstream dev be4fb60ebd1a37e6c7217093f7038694196e1723. Existing targets f7 and f18 use STM32WB; f18 inherits f7 and is not an H743 port.
 
 ## Scope and status
-Owner clarified that checked boxes were requested implementation, not completed work. No H743 runtime has been verified. Hardware: WeAct STM32H743VIT6 0.96 inch + ESP32-C6. See [hardware mapping](h743-weact-hardware.md). Physical LCD, CC1101 and NFC are excluded from initial build. Retain virtual 128x64 GUI and RPC input. NR and BOOT0 reserved; K1 local confirmation.
+Owner clarified that checked boxes were requested implementation, not completed work. No H743 runtime has been verified. Hardware: WeAct STM32H743VIT6 0.96 inch + ESP32-C5. See [hardware mapping](h743-weact-hardware.md). Physical LCD, CC1101 and NFC are excluded from initial build. Retain virtual 128x64 GUI and RPC input. NR and BOOT0 reserved; K1 local confirmation.
 
 ## Implementation gates (all pending except board documentation)
 - [x] Record board pin mapping and proposed companion wiring; verify actual PCB revision before hardware testing.
@@ -11,8 +11,8 @@ Owner clarified that checked boxes were requested implementation, not completed 
 - [ ] UART console, USB CDC and cache/DMA validation.
 - [ ] Furi threads, mutexes, semaphores, records, events, memory, loader and service tests.
 - [ ] Virtual framebuffer and input, protobuf RPC, qFlipper USB test and microSD.
-- [ ] UART bridge with bounded framing, backpressure and disconnect handling on STM32 and ESP32-C6.
-- [ ] ESP32-C6 ESP-IDF/NimBLE firmware and compatible GATT services (later milestone).
+- [ ] UART fallback and custom SPI2 master/slave bridge with bounded framing, backpressure and disconnect handling. Stock expansion worker uses UART, not SPI; preserve RPC layer, do not claim native SPI compatibility.
+- [ ] ESP32-C5 ESP-IDF/NimBLE firmware and compatible GATT services (later milestone).
 - [ ] Authenticated encrypted pairing, local K1 confirmation and USB console passkey; bond reset, no default PIN or unauthenticated RPC fallback.
 - [ ] Android/iOS acceptance tests.
 
