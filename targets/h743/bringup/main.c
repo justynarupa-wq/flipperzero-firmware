@@ -44,7 +44,7 @@ static size_t read_cb(uint8_t *dst, size_t n, void *ctx) {
             return 0;
         }
         if (USART1->ISR & USART_ISR_RXNE_RXFNE) dst[i++]=(uint8_t)USART1->RDR;
-        else vTaskDelay(1);
+        else taskYIELD();
     }
     return i;
 }
@@ -100,7 +100,7 @@ static void led_task(void *arg) {
 int main(void) {
     board_init();
     activity=xQueueCreate(1,sizeof(uint8_t)); configASSERT(activity);
-    configASSERT(xTaskCreate(bridge_task,"bridge",512,NULL,3,NULL)==pdPASS);
+    configASSERT(xTaskCreate(bridge_task,"bridge",512,NULL,2,NULL)==pdPASS);
     configASSERT(xTaskCreate(led_task,"led",256,NULL,2,NULL)==pdPASS);
     vTaskStartScheduler(); bringup_panic();
     return 0;
