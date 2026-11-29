@@ -9,8 +9,21 @@ void bringup_panic(void);
 #define configUSE_TIME_SLICING 1
 #define configMAX_PRIORITIES 32
 #define configMINIMAL_STACK_SIZE 128
+#ifdef H743_FURI_RUNTIME
+extern uint8_t __heap_start__, __heap_end__;
+#define configTOTAL_HEAP_SIZE ((size_t)(&__heap_end__ - &__heap_start__))
+#define configGENERATE_RUN_TIME_STATS 1
+#define portGET_RUN_TIME_COUNTER_VALUE() (DWT->CYCCNT)
+#define portCONFIGURE_TIMER_FOR_RUN_TIME_STATS() do {} while(0)
+#include "stm32h7xx.h"
+#define configUSE_POSIX_ERRNO 1
+#define configHEAP_CLEAR_MEMORY_ON_FREE 1
+#define configENABLE_HEAP_PROTECTOR 0
+#define configENABLE_BACKWARD_COMPATIBILITY 0
+#else
 #define configTOTAL_HEAP_SIZE (48U * 1024U)
-#define configMAX_TASK_NAME_LEN 16
+#endif
+#define configMAX_TASK_NAME_LEN 32
 #define configUSE_16_BIT_TICKS 0
 #define configUSE_IDLE_HOOK 0
 #define configUSE_TICK_HOOK 0
