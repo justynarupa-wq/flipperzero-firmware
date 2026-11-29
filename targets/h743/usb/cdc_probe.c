@@ -10,6 +10,14 @@
 #ifndef H743_USB_VID
 #error Set an authorized USB VID/PID for your device
 #endif
+/* CDC class is single-instance. Middleware allocates from USB ISR. */
+static USBD_CDC_HandleTypeDef class_storage;
+static bool class_allocated;
+void* h743_usbd_alloc(size_t n) {
+    if(class_allocated || n>sizeof(class_storage)) return NULL;
+    class_allocated=true;memset(&class_storage,0,sizeof(class_storage));return &class_storage;
+}
+void h743_usbd_free(void* p) {if(p==&class_storage) class_allocated=false;}
 static USBD_HandleTypeDef usb;
 static PCD_HandleTypeDef pcd;
 static uint8_t rx[64],tx[64];
