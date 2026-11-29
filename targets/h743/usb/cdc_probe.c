@@ -194,7 +194,7 @@ static void probe(void* arg){
                 memcpy(tx,transport.output+offset,sent);
                 USBD_CDC_SetTxBuffer(&usb,tx,sent);
                 sending=USBD_CDC_TransmitPacket(&usb)==USBD_OK;
-            } else if(!sending && rearm && !transport.read_active && offset==transport.output_length) {
+            } else if(!sending && rearm && !transport.read_active && !transport.list_active && offset==transport.output_length) {
                 transport.output_length=0; offset=0;
                 if(!pending && !rx_armed) {
                     USBD_CDC_SetRxBuffer(&usb,rx);
@@ -204,7 +204,7 @@ static void probe(void* arg){
             }
         }
         taskEXIT_CRITICAL();
-        if(!sending && transport.read_active && offset==transport.output_length) {
+        if(!sending && (transport.read_active || transport.list_active) && offset==transport.output_length) {
             transport.output_length=0; offset=0;
             if(!h743_rpc_transport_pump(&transport)) h743_rpc_transport_abort(&transport);
         }

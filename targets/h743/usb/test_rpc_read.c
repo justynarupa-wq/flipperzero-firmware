@@ -1,5 +1,6 @@
 #include "rpc_transport.h"
 #include "sd_read.h"
+#include "sd_list.h"
 #include <assert.h>
 #include <string.h>
 #include <flipper.pb.h>
@@ -7,6 +8,15 @@
 #include <pb_encode.h>
 
 static unsigned position, closes;
+static unsigned list_position, list_closes;
+FRESULT h743_sd_list_open(const char* path,uint32_t max_size) {
+    (void)max_size; list_position=0;return path && strcmp(path,"/ext")==0?FR_OK:FR_NO_PATH;
+}
+FRESULT h743_sd_list_next(char* name,unsigned capacity,uint32_t* size,bool* directory,bool* present,bool* more) {
+    (void)capacity;strcpy(name,list_position==0?"A.TXT":"B.TXT");
+    *size=10+list_position;*directory=false;*present=true;*more=++list_position<2;return FR_OK;
+}
+void h743_sd_list_close(void) {list_closes++;}
 FRESULT h743_sd_read_open(const char* path) {position=0; return path && strcmp(path,"/ext/test")==0?FR_OK:FR_NO_FILE;}
 FRESULT h743_sd_read_next(void* data,unsigned cap,unsigned* bytes,bool* more) {
     unsigned n=900-position; if(n>cap)n=cap;
@@ -40,5 +50,23 @@ int main(void) {
     assert(total==900);
     t.output_length=0; assert(h743_rpc_transport_feed(&t,packet,writer.bytes_written));
     assert(t.read_active);h743_rpc_transport_abort(&t);assert(closes==1 && !t.read_active);
+    assert(h743_rpc_transport_feed(&t,(const uint8_t*)start,strlen(start)));t.output_length=0;
+    req= (PB_Main)PB_Main_init_zero;req.command_id=10;req.which_content=PB_Main_storage_list_request_tag;
+    req.content.storage_list_request.path="/ext";
+    writer=pb_ostream_from_buffer(packet,sizeof(packet));
+    assert(pb_encode_ex(&writer,&PB_Main_msg,&req,PB_ENCODE_DELIMITED));
+    assert(h743_rpc_transport_feed(&t,packet,writer.bytes_written));
+    for(unsigned i=0;i<2;i++) {
+        PB_Main response=PB_Main_init_zero;
+        pb_istream_t reader=pb_istream_from_buffer(t.output,t.output_length);
+        assert(pb_decode_ex(&reader,&PB_Main_msg,&response,PB_DECODE_DELIMITED));
+        assert(response.command_id==10 && response.which_content==PB_Main_storage_list_response_tag);
+        assert(response.content.storage_list_response.file_count==1 && response.has_next==(i==0));
+        assert(strcmp(response.content.storage_list_response.file[0].name,i==0?"A.TXT":"B.TXT")==0);
+        pb_release(&PB_Main_msg,&response);
+        if(t.list_active) {t.output_length=0;assert(h743_rpc_transport_pump(&t));}
+    }
+    t.output_length=0;assert(h743_rpc_transport_feed(&t,packet,writer.bytes_written));
+    assert(t.list_active);h743_rpc_transport_abort(&t);assert(list_closes==1);
     return 0;
 }

@@ -9,11 +9,16 @@
 #include "gpt.h"
 #include "storage_path.h"
 #include "sd_read.h"
+#include "sd_list.h"
 static SD_HandleTypeDef sd;
 static bool initialized;
 static FATFS fs;
 static FIL read_file;
 static bool read_open;
+static DIR list_dir;
+static FILINFO list_pending;
+static bool list_open, list_has;
+static uint32_t list_max_size;
 static uint32_t block[128] __attribute__((aligned(32)));
 static uint32_t volume_start, volume_sectors;
 static bool raw_read(uint32_t sector, uint8_t* dst, void* context) {
@@ -29,7 +34,7 @@ volatile uint32_t h743_sd_boot_signature, h743_sd_partition_type, h743_sd_partit
 static void inspect_boot_sector(void);
 /* Single-owner, read-only metadata lookup limited to /ext. */
 FRESULT h743_sd_stat(const char* path, uint32_t* size, bool* directory) {
-    if(read_open) return FR_LOCKED;
+    if(read_open || list_open) return FR_LOCKED;
     char name[256];
     if(!h743_storage_path(path,name,sizeof(name))) return FR_INVALID_NAME;
     const char* suffix=name+2;
@@ -57,7 +62,7 @@ void h743_sd_read_close(void) {
 }
 FRESULT h743_sd_read_open(const char* path) {
     char name[256];
-    if(read_open) return FR_LOCKED;
+    if(read_open || list_open) return FR_LOCKED;
     if(!h743_storage_path(path,name,sizeof(name)) || !name[2] || strcmp(name+2,"/")==0)
         return FR_INVALID_NAME;
     FRESULT result=f_mount(&fs,"0:",1);
@@ -75,9 +80,54 @@ FRESULT h743_sd_read_next(void* buffer, unsigned capacity, unsigned* bytes, bool
     if(result!=FR_OK || !*more) h743_sd_read_close();
     return result;
 }
+void h743_sd_list_close(void) {
+    if(!list_open) return;
+    f_closedir(&list_dir); list_open=false; list_has=false;
+    f_mount(NULL,"0:",0);
+}
+static FRESULT list_advance(void) {
+    FRESULT result;
+    for(;;) {
+        result=f_readdir(&list_dir,&list_pending);
+        if(result!=FR_OK || !list_pending.fname[0]) {list_has=false;return result;}
+        bool ascii=true;
+        for(const unsigned char* p=(const unsigned char*)list_pending.fname;*p;p++)
+            if(*p>=0x80) {ascii=false;break;}
+        if(ascii && (!list_max_size || list_pending.fsize<=list_max_size) &&
+           (uint64_t)list_pending.fsize<=UINT32_MAX) {list_has=true;return FR_OK;}
+    }
+}
+FRESULT h743_sd_list_open(const char* path,uint32_t max_size) {
+    char name[256];
+    if(read_open || list_open) return FR_LOCKED;
+    if(!h743_storage_path(path,name,sizeof(name))) return FR_INVALID_NAME;
+    if(!name[2]) {name[2]='/';name[3]='\0';}
+    FRESULT result=f_mount(&fs,"0:",1);
+    if(result==FR_OK) result=f_opendir(&list_dir,name);
+    if(result==FR_OK) {
+        list_open=true;list_max_size=max_size;
+        result=list_advance();
+        if(result!=FR_OK) h743_sd_list_close();
+    } else f_mount(NULL,"0:",0);
+    return result;
+}
+FRESULT h743_sd_list_next(char* name,unsigned capacity,uint32_t* size,bool* directory,
+                          bool* present,bool* more) {
+    if(!list_open || !name || !size || !directory || !present || !more) return FR_INVALID_PARAMETER;
+    *present=list_has;
+    if(!list_has) {*more=false;h743_sd_list_close();return FR_OK;}
+    size_t len=strlen(list_pending.fname);
+    if(len+1>capacity) {h743_sd_list_close();return FR_INVALID_NAME;}
+    memcpy(name,list_pending.fname,len+1);
+    *size=(uint32_t)list_pending.fsize;*directory=(list_pending.fattrib&AM_DIR)!=0;
+    FRESULT result=list_advance();
+    *more=result==FR_OK && list_has;
+    if(!*more) h743_sd_list_close();
+    return result;
+}
 /* Called only by the RPC task; the standalone probe is disabled in RPC builds. */
 bool h743_sd_space(uint64_t* total, uint64_t* free_space) {
-    if(read_open) return false;
+    if(read_open || list_open) return false;
     FATFS* mounted = NULL;
     DWORD free_clusters = 0;
     FRESULT result = f_mount(&fs, "0:", 1);

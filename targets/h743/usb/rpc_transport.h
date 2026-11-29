@@ -7,6 +7,8 @@ typedef struct {
     bool dfu_requested;
     bool read_active;
     uint32_t read_command;
+    bool list_active;
+    uint32_t list_command;
     uint32_t expected;
     unsigned prefix_length;
     size_t frame_length;
