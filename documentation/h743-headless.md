@@ -20,3 +20,6 @@ Do not merge until builds and hardware acceptance tests pass. Disable stock upda
 
 ## Bring-up implementation
 Added [standalone CMake smoke test](../targets/h743/bringup/README.md) with vendor CMSIS startup, AXI SRAM linker map, Cortex-M7 FreeRTOS port, two tasks and UART expansion heartbeat/baud negotiation. ESP32-C5 has a corresponding heartbeat probe. Both builds and hardware acceptance remain pending. Initial clock is HSI 64 MHz, not 480 MHz. The full FBT target, interrupt-driven serial HAL, USB CDC, Furi core and RPC remain unimplemented; no application or security functionality is claimed. No physical LCD, CC1101 or NFC in initial build.
+
+## Experimental Furi runtime
+See [runtime README](../targets/h743/runtime/README.md). CMake option H743_FURI_RUNTIME=ON selects upstream Furi Core including Thread/EventLoop, adapted original heap, STM32H743 DWT and partial RTC HAL. Source integration and self-test are added; compile and hardware validation remain open. No complete Flipper application, USB or Companion App compatibility is claimed.
