@@ -1,1 +1,1 @@
-idf_component_register(SRCS "main.c" INCLUDE_DIRS "." "../../../applications/services/expansion" REQUIRES esp_driver_uart esp_timer)
+idf_component_register(SRCS "main.c" INCLUDE_DIRS "." "../../../../applications/services/expansion" REQUIRES esp_driver_uart esp_timer)
