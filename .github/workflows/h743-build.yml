@@ -1,0 +1,37 @@
+name: H743 experimental build
+on:
+  push:
+    branches: [h743-headless]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: baseline
+            flags: "-DH743_FURI_SMOKE=OFF"
+          - name: furi-smoke
+            flags: "-DH743_FURI_SMOKE=ON"
+          - name: runtime
+            flags: "-DH743_FURI_RUNTIME=ON"
+          - name: sd
+            flags: "-DH743_FURI_SMOKE=OFF -DH743_SD=ON"
+          - name: usb-compile-only
+            flags: "-DH743_FURI_SMOKE=OFF -DH743_USB=ON -DH743_USB_VID=0x0000 -DH743_USB_PID=0x0000"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: false
+      - run: git submodule update --init --recursive lib/FreeRTOS-Kernel lib/mlib
+      - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends gcc-arm-none-eabi libnewlib-arm-none-eabi ninja-build cmake
+      - run: |
+          git clone --depth 1 --branch v1.11.2 https://github.com/STMicroelectronics/STM32CubeH7.git "$RUNNER_TEMP/cube"
+          git -C "$RUNNER_TEMP/cube" submodule update --init --depth 1 Drivers/CMSIS/Device/ST/STM32H7xx Drivers/STM32H7xx_HAL_Driver Middlewares/ST/STM32_USB_Device_Library
+      - name: Configure and compile (USB dummy IDs are compile-only; never flash)
+        run: |
+          cmake -S targets/h743/bringup -B build/h743 -G Ninja -DCMAKE_TOOLCHAIN_FILE="$GITHUB_WORKSPACE/targets/h743/bringup/arm-gcc.cmake" -DCUBE_H7="$RUNNER_TEMP/cube" ${{ matrix.flags }}
+          cmake --build build/h743 --verbose
