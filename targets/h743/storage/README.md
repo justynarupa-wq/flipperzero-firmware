@@ -6,6 +6,7 @@ Enable -DH743_SD=ON. STM32CubeH7 HAL and original FatFs are linked through perip
 experimental RPC streaming transport. It uses the same `/ext` path restrictions
 as stat, closes and unmounts on EOF, read error or USB disconnect, and refuses
 concurrent stat/capacity operations while a reader is active. Multi-chunk reads
-and disconnect cleanup are covered by host tests with a simulated backend;
-hardware tests have so far checked a missing path only. Existing-file content,
-card removal and long-duration operation require hardware validation.
+and disconnect cleanup are covered by host tests with a simulated backend.
+Hardware tests covered a missing path and a 900-byte test file verified by
+SHA-256. Card removal, disconnect during a real transfer and long-duration
+operation require hardware validation.
