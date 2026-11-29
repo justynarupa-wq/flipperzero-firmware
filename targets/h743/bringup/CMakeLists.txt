@@ -12,7 +12,7 @@ endif()
 add_executable(h743_bringup.elf main.c h743_serial.c
   "${DEVICE}/Source/Templates/gcc/startup_stm32h743xx.s"
   "${DEVICE}/Source/Templates/system_stm32h7xx.c"
-  "${KERNEL}/tasks.c" "${KERNEL}/queue.c" "${KERNEL}/list.c" "${KERNEL}/stream_buffer.c"
+  "${KERNEL}/tasks.c" "${KERNEL}/queue.c" "${KERNEL}/list.c" "${KERNEL}/stream_buffer.c" "${KERNEL}/timers.c" "${KERNEL}/event_groups.c"
   "${KERNEL}/portable/MemMang/heap_4.c" "${PORT}/port.c")
 target_include_directories(h743_bringup.elf PRIVATE . "${CMSIS}/Include" "${DEVICE}/Include" "${KERNEL}/include" "${PORT}" "../../../applications/services/expansion")
 target_compile_definitions(h743_bringup.elf PRIVATE STM32H743xx CORE_CM7)
