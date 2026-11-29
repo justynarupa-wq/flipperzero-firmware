@@ -38,7 +38,7 @@ elseif(H743_FURI_SMOKE)
     "${ROOT}/furi/core/event_flag.c" "${ROOT}/furi/core/record.c"
     "${ROOT}/furi/core/critical.c")
   target_include_directories(h743_bringup.elf PRIVATE "${ROOT}/furi" "${ROOT}/lib" "${ROOT}/lib/mlib")
-  target_compile_options(h743_bringup.elf PRIVATE -include stdlib.h -include assert.h)
+  target_compile_options(h743_bringup.elf PRIVATE "SHELL:-include stdlib.h" "SHELL:-include assert.h")
   target_compile_definitions(h743_bringup.elf PRIVATE H743_FURI_SMOKE=1)
 endif()
 if(H743_HEADLESS)
