@@ -2,10 +2,18 @@ name: H743 experimental build
 on:
   push:
     branches: [h743-headless]
+  pull_request:
+    branches: [h743-headless]
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
+  host-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Test framebuffer diagnostics
+        run: python3 -m unittest discover -s targets/h743/headless -p 'test_*.py'
   build:
     runs-on: ubuntu-latest
     strategy:
