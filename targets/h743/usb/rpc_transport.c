@@ -16,12 +16,36 @@ void h743_rpc_transport_abort(H743RpcTransport* t) {
 #ifdef H743_SD
     if(t->read_active) h743_sd_read_close();
     if(t->list_active) h743_sd_list_close();
+    if(t->md5_active) {h743_sd_read_close(); mbedtls_md5_free(&t->md5);}
 #endif
     h743_rpc_transport_reset(t);
 }
 bool h743_rpc_transport_pump(H743RpcTransport* t) {
 #ifdef H743_SD
-    if(t->read_active) {
+    if(t->md5_active) {
+        uint8_t bytes[512], digest[16]; unsigned received=0; bool more=false;
+        FRESULT result=h743_sd_read_next(bytes,sizeof(bytes),&received,&more);
+        if(result==FR_OK && mbedtls_md5_update(&t->md5,bytes,received)!=0) result=FR_INT_ERR;
+        if(result==FR_OK && more) return true;
+        PB_Main response=PB_Main_init_zero;
+        response.command_id=t->md5_command;
+        if(result==FR_OK && mbedtls_md5_finish(&t->md5,digest)==0) {
+            static const char hex[]="0123456789abcdef";
+            response.which_content=PB_Main_storage_md5sum_response_tag;
+            for(unsigned i=0;i<16;i++) {
+                response.content.storage_md5sum_response.md5sum[2*i]=hex[digest[i]>>4];
+                response.content.storage_md5sum_response.md5sum[2*i+1]=hex[digest[i]&15];
+            }
+        } else {
+            h743_sd_read_close();
+            response.which_content=PB_Main_empty_tag;
+            response.command_status=PB_CommandStatus_ERROR_STORAGE_INTERNAL;
+        }
+        mbedtls_md5_free(&t->md5);t->md5_active=false;
+        pb_ostream_t out=pb_ostream_from_buffer(t->output,sizeof(t->output));
+        if(!pb_encode_ex(&out,&PB_Main_msg,&response,PB_ENCODE_DELIMITED)) return false;
+        t->output_length=out.bytes_written;
+    } else if(t->read_active) {
         PB_BYTES_ARRAY_T(384) data; unsigned received=0; bool more=false;
         FRESULT result=h743_sd_read_next(data.bytes,sizeof(data.bytes),&received,&more);
         PB_Main response=PB_Main_init_zero;
@@ -108,6 +132,27 @@ bool h743_rpc_transport_feed(H743RpcTransport* t, const uint8_t* data, size_t si
             pb_istream_t in=pb_istream_from_buffer(t->frame,t->frame_length);
             if(!pb_decode_ex(&in,&PB_Main_msg,&request,PB_DECODE_DELIMITED)) {
                 pb_release(&PB_Main_msg,&request); return false;
+            }
+            if(request.which_content==PB_Main_storage_md5sum_request_tag && !request.has_next) {
+                FRESULT result=h743_sd_read_open(request.content.storage_md5sum_request.path);
+                t->md5_command=request.command_id;
+                pb_release(&PB_Main_msg,&request);
+                t->expected=0;t->prefix_length=0;t->frame_length=0;
+                if(result==FR_OK) {
+                    mbedtls_md5_init(&t->md5);
+                    t->md5_active=true;
+                    if(mbedtls_md5_starts(&t->md5)!=0 || i+1!=size || t->output_length) {
+                        h743_rpc_transport_abort(t);return false;
+                    }
+                } else {
+                    PB_Main error=PB_Main_init_zero;
+                    error.command_id=t->md5_command;error.which_content=PB_Main_empty_tag;
+                    error.command_status=(result==FR_NO_FILE || result==FR_NO_PATH)?PB_CommandStatus_ERROR_STORAGE_NOT_EXIST:
+                        (result==FR_INVALID_NAME)?PB_CommandStatus_ERROR_STORAGE_INVALID_PARAMETER:PB_CommandStatus_ERROR_STORAGE_NOT_READY;
+                    uint8_t bytes[64];pb_ostream_t out=pb_ostream_from_buffer(bytes,sizeof(bytes));
+                    if(!pb_encode_ex(&out,&PB_Main_msg,&error,PB_ENCODE_DELIMITED) || !append(t,bytes,out.bytes_written)) return false;
+                }
+                continue;
             }
             if(request.which_content==PB_Main_storage_read_request_tag && !request.has_next) {
                 FRESULT result=h743_sd_read_open(request.content.storage_read_request.path);

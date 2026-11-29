@@ -68,5 +68,21 @@ int main(void) {
     }
     t.output_length=0;assert(h743_rpc_transport_feed(&t,packet,writer.bytes_written));
     assert(t.list_active);h743_rpc_transport_abort(&t);assert(list_closes==1);
+    assert(h743_rpc_transport_feed(&t,(const uint8_t*)start,strlen(start)));t.output_length=0;
+    req=(PB_Main)PB_Main_init_zero;req.command_id=11;req.which_content=PB_Main_storage_md5sum_request_tag;
+    req.content.storage_md5sum_request.path="/ext/test";
+    writer=pb_ostream_from_buffer(packet,sizeof(packet));
+    assert(pb_encode_ex(&writer,&PB_Main_msg,&req,PB_ENCODE_DELIMITED));
+    assert(h743_rpc_transport_feed(&t,packet,writer.bytes_written));
+    assert(t.md5_active);
+    while(t.md5_active) assert(h743_rpc_transport_pump(&t));
+    PB_Main hash=PB_Main_init_zero;
+    pb_istream_t reader=pb_istream_from_buffer(t.output,t.output_length);
+    assert(pb_decode_ex(&reader,&PB_Main_msg,&hash,PB_DECODE_DELIMITED));
+    assert(hash.command_id==11 && hash.which_content==PB_Main_storage_md5sum_response_tag);
+    assert(strcmp(hash.content.storage_md5sum_response.md5sum,"2001a8e7f4245f2250efa10dac18665f")==0);
+    pb_release(&PB_Main_msg,&hash);
+    t.output_length=0;assert(h743_rpc_transport_feed(&t,packet,writer.bytes_written));
+    assert(t.md5_active);h743_rpc_transport_abort(&t);assert(closes==2);
     return 0;
 }
