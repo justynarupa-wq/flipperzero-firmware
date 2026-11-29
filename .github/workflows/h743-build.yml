@@ -7,7 +7,7 @@ permissions:
   contents: read
 jobs:
   build:
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
@@ -18,11 +18,16 @@ jobs:
             flags: "-DH743_FURI_SMOKE=ON"
           - name: runtime
             flags: "-DH743_FURI_RUNTIME=ON"
+          - name: headless
+            flags: "-DH743_FURI_SMOKE=OFF -DH743_HEADLESS=ON"
           - name: sd
             flags: "-DH743_FURI_SMOKE=OFF -DH743_SD=ON"
           - name: usb-compile-only
             flags: "-DH743_FURI_SMOKE=OFF -DH743_USB=ON -DH743_USB_VID=0x0000 -DH743_USB_PID=0x0000"
+    timeout-minutes: 30
     steps:
+      - name: Runner diagnostic
+        run: uname -a
       - uses: actions/checkout@v4
         with:
           submodules: false
