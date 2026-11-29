@@ -1,9 +1,48 @@
 #include "rpc_transport.h"
 #include "rpc_core.h"
 #include <string.h>
+#ifdef H743_SD
+#include "sd_read.h"
+#include <flipper.pb.h>
+#include <pb_decode.h>
+#include <pb_encode.h>
+#endif
 
 void h743_rpc_transport_reset(H743RpcTransport* transport) {
     memset(transport, 0, sizeof(*transport));
+}
+void h743_rpc_transport_abort(H743RpcTransport* t) {
+#ifdef H743_SD
+    if(t->read_active) h743_sd_read_close();
+#endif
+    h743_rpc_transport_reset(t);
+}
+bool h743_rpc_transport_pump(H743RpcTransport* t) {
+#ifdef H743_SD
+    if(t->read_active) {
+        PB_BYTES_ARRAY_T(384) data; unsigned received=0; bool more=false;
+        FRESULT result=h743_sd_read_next(data.bytes,sizeof(data.bytes),&received,&more);
+        PB_Main response=PB_Main_init_zero;
+        response.command_id=t->read_command;
+        response.which_content=result==FR_OK?PB_Main_storage_read_response_tag:PB_Main_empty_tag;
+        response.command_status=result==FR_OK?PB_CommandStatus_OK:PB_CommandStatus_ERROR_STORAGE_INTERNAL;
+        response.has_next=result==FR_OK && more;
+        if(result==FR_OK) {
+            data.size=(pb_size_t)received;
+            response.content.storage_read_response.has_file=true;
+            response.content.storage_read_response.file.data=(pb_bytes_array_t*)&data;
+        }
+        pb_ostream_t out=pb_ostream_from_buffer(t->output,sizeof(t->output));
+        if(!pb_encode_ex(&out,&PB_Main_msg,&response,PB_ENCODE_DELIMITED)) {
+            h743_rpc_transport_abort(t); return false;
+        }
+        t->output_length=out.bytes_written;
+        t->read_active=more && result==FR_OK;
+    }
+#else
+    (void)t;
+#endif
+    return true;
 }
 
 static bool append(H743RpcTransport* t, const void* bytes, size_t length) {
@@ -43,6 +82,34 @@ bool h743_rpc_transport_feed(H743RpcTransport* t, const uint8_t* data, size_t si
             if(!t->expected || t->expected > sizeof(t->frame) - t->prefix_length) return false;
         }
         if(t->frame_length == t->prefix_length + t->expected) {
+#ifdef H743_SD
+            PB_Main request=PB_Main_init_zero;
+            pb_istream_t in=pb_istream_from_buffer(t->frame,t->frame_length);
+            if(!pb_decode_ex(&in,&PB_Main_msg,&request,PB_DECODE_DELIMITED)) {
+                pb_release(&PB_Main_msg,&request); return false;
+            }
+            if(request.which_content==PB_Main_storage_read_request_tag && !request.has_next) {
+                FRESULT result=h743_sd_read_open(request.content.storage_read_request.path);
+                t->read_command=request.command_id;
+                pb_release(&PB_Main_msg,&request);
+                t->expected=0; t->prefix_length=0; t->frame_length=0;
+                if(result==FR_OK) {
+                    t->read_active=true;
+                    if(i+1!=size || t->output_length || !h743_rpc_transport_pump(t)) {
+                        h743_rpc_transport_abort(t); return false;
+                    }
+                } else {
+                    PB_Main error=PB_Main_init_zero;
+                    error.command_id=t->read_command;error.which_content=PB_Main_empty_tag;
+                    error.command_status=(result==FR_NO_FILE || result==FR_NO_PATH)?PB_CommandStatus_ERROR_STORAGE_NOT_EXIST:
+                        (result==FR_INVALID_NAME)?PB_CommandStatus_ERROR_STORAGE_INVALID_PARAMETER:PB_CommandStatus_ERROR_STORAGE_NOT_READY;
+                    uint8_t bytes[64]; pb_ostream_t out=pb_ostream_from_buffer(bytes,sizeof(bytes));
+                    if(!pb_encode_ex(&out,&PB_Main_msg,&error,PB_ENCODE_DELIMITED) || !append(t,bytes,out.bytes_written)) return false;
+                }
+                continue;
+            }
+            pb_release(&PB_Main_msg,&request);
+#endif
             uint8_t response[512]; size_t length = 0; bool close = false, dfu = false;
             if(!h743_rpc_process(t->frame, t->frame_length, response, sizeof(response), &length, &close, &dfu) ||
                !append(t, response, length)) return false;

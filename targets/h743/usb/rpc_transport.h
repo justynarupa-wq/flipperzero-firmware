@@ -5,6 +5,8 @@ typedef struct {
     H743RpcStart start;
     bool active;
     bool dfu_requested;
+    bool read_active;
+    uint32_t read_command;
     uint32_t expected;
     unsigned prefix_length;
     size_t frame_length;
@@ -14,5 +16,7 @@ typedef struct {
 } H743RpcTransport;
 
 void h743_rpc_transport_reset(H743RpcTransport* transport);
+void h743_rpc_transport_abort(H743RpcTransport* transport);
+bool h743_rpc_transport_pump(H743RpcTransport* transport);
 /* False invalidates the session; caller must close or reset the USB transport. */
 bool h743_rpc_transport_feed(H743RpcTransport* transport, const uint8_t* data, size_t size);
