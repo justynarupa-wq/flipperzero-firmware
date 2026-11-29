@@ -20,6 +20,8 @@ jobs:
             flags: "-DH743_FURI_RUNTIME=ON"
           - name: headless
             flags: "-DH743_FURI_SMOKE=OFF -DH743_HEADLESS=ON"
+          - name: canvas
+            flags: "-DH743_FURI_RUNTIME=ON -DH743_HEADLESS=ON -DH743_CANVAS=ON"
           - name: sd
             flags: "-DH743_FURI_SMOKE=OFF -DH743_SD=ON"
           - name: usb-compile-only
@@ -31,7 +33,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           submodules: false
-      - run: git submodule update --init --recursive lib/FreeRTOS-Kernel lib/mlib
+      - run: git submodule update --init --recursive lib/FreeRTOS-Kernel lib/mlib lib/heatshrink
       - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends gcc-arm-none-eabi libnewlib-arm-none-eabi ninja-build cmake
       - run: |
           git clone --depth 1 --branch v1.11.2 https://github.com/STMicroelectronics/STM32CubeH7.git "$RUNNER_TEMP/cube"
