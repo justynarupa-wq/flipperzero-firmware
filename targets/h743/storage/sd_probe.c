@@ -23,6 +23,32 @@ volatile uint32_t h743_sd_entries;
 volatile uint32_t h743_sd_stage, h743_sd_hal_error;
 volatile uint32_t h743_sd_boot_signature, h743_sd_partition_type, h743_sd_partition_lba;
 static void inspect_boot_sector(void);
+/* Single-owner, read-only metadata lookup limited to /ext. */
+FRESULT h743_sd_stat(const char* path, uint32_t* size, bool* directory) {
+    if(!path || strncmp(path,"/ext",4)!=0 || (path[4] && path[4]!='/')) return FR_INVALID_NAME;
+    const char* suffix=path+4;
+    if(strlen(suffix)>250 || strchr(suffix,':') || strchr(suffix,'\\')) return FR_INVALID_NAME;
+    for(const char* p=suffix; *p; ++p) {
+        if((*p=='/' || p==suffix) && p[0]=='/' && p[1]=='.' &&
+           (p[2]=='/' || p[2]=='\0' || (p[2]=='.' && (p[3]=='/' || p[3]=='\0'))))
+            return FR_INVALID_NAME;
+    }
+    FRESULT result=f_mount(&fs,"0:",1);
+    if(result==FR_OK) {
+        if(!*suffix || strcmp(suffix,"/")==0) {*size=0;*directory=true;}
+        else {
+            char name[256]; FILINFO info;
+            name[0]='0';name[1]=':';strcpy(name+2,suffix);
+            result=f_stat(name,&info);
+            if(result==FR_OK) {
+                if((uint64_t)info.fsize>UINT32_MAX) result=FR_INVALID_PARAMETER;
+                else {*size=(uint32_t)info.fsize;*directory=(info.fattrib & AM_DIR)!=0;}
+            }
+        }
+    }
+    f_mount(NULL,"0:",0);
+    return result;
+}
 /* Called only by the RPC task; the standalone probe is disabled in RPC builds. */
 bool h743_sd_space(uint64_t* total, uint64_t* free_space) {
     FATFS* mounted = NULL;

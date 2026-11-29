@@ -6,7 +6,9 @@
 #include <string.h>
 #include <stdio.h>
 #ifdef H743_SD
+#include "ff.h"
 extern bool h743_sd_space(uint64_t* total, uint64_t* free_space);
+extern FRESULT h743_sd_stat(const char* path, uint32_t* size, bool* directory);
 extern volatile uint32_t h743_sd_result, h743_sd_stage, h743_sd_hal_error;
 extern volatile uint32_t h743_sd_boot_signature, h743_sd_partition_type, h743_sd_partition_lba;
 #endif
@@ -97,6 +99,21 @@ bool h743_rpc_process(const uint8_t* input, size_t input_size, uint8_t* output,
 #endif
     } else if(request.which_content == PB_Main_storage_stat_request_tag) {
         response.command_status = PB_CommandStatus_ERROR_STORAGE_NOT_READY;
+#ifdef H743_SD
+        uint32_t size=0; bool directory=false;
+        FRESULT result=h743_sd_stat(request.content.storage_stat_request.path,&size,&directory);
+        if(result==FR_OK) {
+            response.command_status=PB_CommandStatus_OK;
+            response.which_content=PB_Main_storage_stat_response_tag;
+            response.content.storage_stat_response.has_file=true;
+            response.content.storage_stat_response.file.type=directory ? PB_Storage_File_FileType_DIR : PB_Storage_File_FileType_FILE;
+            response.content.storage_stat_response.file.size=size;
+        } else if(result==FR_NO_FILE || result==FR_NO_PATH) {
+            response.command_status=PB_CommandStatus_ERROR_STORAGE_NOT_EXIST;
+        } else if(result==FR_INVALID_NAME || result==FR_INVALID_PARAMETER) {
+            response.command_status=PB_CommandStatus_ERROR_STORAGE_INVALID_PARAMETER;
+        }
+#endif
     } else if(request.which_content == PB_Main_system_get_datetime_request_tag) {
         response.which_content = PB_Main_system_get_datetime_response_tag;
         response.content.system_get_datetime_response.has_datetime =

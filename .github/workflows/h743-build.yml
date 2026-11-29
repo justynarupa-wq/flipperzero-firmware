@@ -41,7 +41,7 @@ jobs:
               lib/nanopb/pb_decode.c /tmp/h743-proto/*.pb.c -o "/tmp/h743-${test}-test"
             "/tmp/h743-${test}-test"
           done
-          cc -std=c11 -Wall -Wextra -Werror -DPB_ENABLE_MALLOC -DH743_SD -Ilib/nanopb -I/tmp/h743-proto -Itargets/h743/usb \
+          cc -std=c11 -Wall -Wextra -Werror -DPB_ENABLE_MALLOC -DH743_SD -Ilib/nanopb -I/tmp/h743-proto -Itargets/h743/usb -Itargets/h743/storage -Ilib/fatfs \
             targets/h743/usb/rpc_core.c targets/h743/usb/test_rpc_core.c targets/h743/usb/test_rpc_clock_stub.c \
             lib/nanopb/pb_common.c lib/nanopb/pb_encode.c lib/nanopb/pb_decode.c /tmp/h743-proto/*.pb.c -o /tmp/h743-rpc-sd-test
           /tmp/h743-rpc-sd-test

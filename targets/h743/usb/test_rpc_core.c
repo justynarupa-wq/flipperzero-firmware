@@ -5,10 +5,15 @@
 #include <pb_encode.h>
 #include <string.h>
 #ifdef H743_SD
+#include "ff.h"
 volatile uint32_t h743_sd_result, h743_sd_stage, h743_sd_hal_error;
 volatile uint32_t h743_sd_boot_signature, h743_sd_partition_type, h743_sd_partition_lba;
 bool h743_sd_space(uint64_t* total, uint64_t* free_space) {
     *total = 8000000000ULL; *free_space = 2000000000ULL; return true;
+}
+FRESULT h743_sd_stat(const char* path, uint32_t* size, bool* directory) {
+    if(!path || strcmp(path,"/ext/test")!=0) return FR_NO_FILE;
+    *size=123; *directory=false; return FR_OK;
 }
 #endif
 
@@ -48,6 +53,18 @@ int main(void) {
     assert(response.command_status == PB_CommandStatus_ERROR_STORAGE_INVALID_PARAMETER);
     pb_release(&PB_Main_msg, &response);
     request.content.storage_info_request.path = NULL;
+    request.which_content = PB_Main_storage_stat_request_tag;
+    request.content.storage_stat_request.path = "/ext/test";
+    response = exchange(&request, &close);
+    assert(response.which_content == PB_Main_storage_stat_response_tag &&
+           response.content.storage_stat_response.has_file &&
+           response.content.storage_stat_response.file.size == 123);
+    pb_release(&PB_Main_msg, &response);
+    request.content.storage_stat_request.path = "/ext/missing";
+    response = exchange(&request, &close);
+    assert(response.command_status == PB_CommandStatus_ERROR_STORAGE_NOT_EXIST);
+    pb_release(&PB_Main_msg, &response);
+    request.content.storage_stat_request.path = NULL;
 #endif
     request.which_content = PB_Main_system_ping_request_tag;
     response = exchange(&request, &close);
