@@ -14,3 +14,5 @@ python -m unittest discover -s targets/h743/headless -p 'test_*.py'
 ```
 
 The converter rejects incorrect dump sizes and does not overwrite existing images. Host tests cover the corners, page boundaries, and all-black/all-white buffers. This validates the offline converter, not the firmware or physical board.
+
+For terminal-only inspection, use `python targets/h743/headless/framebuffer_preview.py frame.bin --text`. The output contains 64 rows of 256 characters (two per pixel); use a wide terminal. Additional host tests check terminal orientation and CLI refusal to overwrite an existing output file.
