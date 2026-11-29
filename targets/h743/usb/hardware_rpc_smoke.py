@@ -5,6 +5,7 @@ import time
 
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("port")
+parser.add_argument("--dfu", action="store_true", help="request DFU after the read-only tests")
 args = parser.parse_args()
 
 with serial.Serial(port=None, baudrate=115200, timeout=3, write_timeout=3) as port:
@@ -29,3 +30,10 @@ with serial.Serial(port=None, baudrate=115200, timeout=3, write_timeout=3) as po
     if ping != bytes.fromhex("04 08 02 32 00"):
         raise SystemExit(f"Unexpected ping response: {ping.hex()}")
     print("RPC handshake, protobuf version 0.25 and empty ping passed")
+    if args.dfu:
+        port.write(bytes.fromhex("07 08 03 fa 01 02 08 01"))
+        response = port.read(5)
+        if response != bytes.fromhex("04 08 03 22 00"):
+            raise SystemExit(f"Unexpected DFU response: {response.hex()}")
+        print("RPC DFU request acknowledged; verify re-enumeration separately")
+        time.sleep(2)
