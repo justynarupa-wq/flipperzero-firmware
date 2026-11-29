@@ -9,7 +9,7 @@ WeAct V1.1 schematic visually checked: https://www.thebackshed.com/forum/uploads
 NR=NRST, BG assumed BOOT0 (verify silkscreen), K1=PC13, user LED=PE3. Reserve NRST and BOOT0 for boot/reset. K1 proposed local pairing authorization. Keep LCD disconnected logically; reserve SPI4 PE12/PE14/PE11 and other display control pins until schematic review.
 USB FS PA11/PA12; SWD PA13/PA14; SDMMC1 PC12 CLK, PD2 CMD, PC8..11 D0..3, PD4 CD. SPI1 onboard NOR PB3 SCK PB4 MISO PD7 MOSI PD6 CS. QSPI PB2 CLK PB6 NCS PD11 IO0 PD12 IO1 PE2 IO2 PD13 IO3. Reserve onboard flash buses.
 ## Proposed UART wiring (ESP32-C5)
-STM32 USART1 PA9 TX -> C5 GPIO5 RX; PA10 RX <- GPIO4 TX; common ground, 3.3 V logic. GPIO4/5 may conflict with external JTAG; verify exact C5 board. Start 9600 8N1 using upstream expansion protocol; negotiate 115200. Keep UART0 for ESP logging, never print logs to bridge UART. No SPI companion transport.
+STM32 USART1 PA9 TX -> C5 GPIO12 (D7) RX; PA10 RX <- GPIO11 (D6) TX; common ground, 3.3 V logic. XIAO ESP32-C5 D6/D7 are native UART0 pads; route UART1 via GPIO matrix and use USB Serial/JTAG for console. ROM boot output may still appear on TX. Start 9600 8N1 using upstream expansion protocol; negotiate 115200. Use USB Serial/JTAG for ESP logging, never print logs to bridge UART. No SPI companion transport.
 K1 and LED polarity still require hardware verification.
 
 ## External radios: shared SPI2, P1 cluster
