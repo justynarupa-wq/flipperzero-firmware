@@ -1,12 +1,18 @@
 """Read-only USB RPC smoke test; requires pyserial and an explicit port."""
 import argparse
 import serial
+import time
 
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("port")
 args = parser.parse_args()
 
-with serial.Serial(args.port, baudrate=115200, timeout=3, write_timeout=3) as port:
+with serial.Serial(port=None, baudrate=115200, timeout=3, write_timeout=3) as port:
+    port.dtr = False
+    port.port = args.port
+    port.open()
+    time.sleep(0.1)
+    port.dtr = True
     prompt = port.read(len(b"\r\n\r\n>: "))
     if prompt != b"\r\n\r\n>: ":
         raise SystemExit(f"CLI prompt missing: {prompt!r}")

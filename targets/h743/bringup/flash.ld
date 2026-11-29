@@ -15,7 +15,6 @@ SECTIONS {
  .data : { . = ALIGN(4); _sdata = .; *(.data*) . = ALIGN(4); _edata = .; } > RAM AT> FLASH
  _sidata = LOADADDR(.data);
  .bss (NOLOAD) : { . = ALIGN(8); _sbss = .; *(.bss*) *(COMMON) . = ALIGN(8); _ebss = .; } > RAM
- .noinit (NOLOAD) : { . = ALIGN(8); KEEP(*(.noinit*)) . = ALIGN(8); } > RAM
  . = ALIGN(8); end = .; _end = .;
  .furi_heap (NOLOAD) : { . = ALIGN(8); __heap_start__ = .; . += 192K; __heap_end__ = .; } > RAM
  ASSERT(__heap_end__ <= _estack - 4096, "RAM overflow: reserve main stack")

@@ -19,3 +19,7 @@ The standalone runtime, runtime plus USB probe, and runtime plus headless canvas
 ## Runtime smoke test, 2026-11-29
 
 The owner confirmed a WeAct STM32H743VIT6 board and reported rapid LED blinking after reset of the flashed `H743_FURI_RUNTIME=ON` image, based on commit `69c1a128` plus the LED success indicator in `main.c`. That indicator is enabled only after the runtime smoke test sets its success value, following the thread, heap, event loop and DWT checks. The 53,592-byte image had SHA-256 `a0604a84865fcdbc7032ee1a1eb614cf924a48531054331e620abf6e092aba41`, matching the DFU readback. Built on Windows using ARM GNU 12.2.1 and STM32CubeH7 v1.11.2. This is a user-reported LED observation, not a debugger readout or a reliability, USB, GUI, RPC or qFlipper test; exact board revision and measured timing remain unrecorded.
+
+## USB/RPC experiment, 2026-11-29
+
+The `H743_RPC=ON` build of commit `e6bd965e` was flashed and verified against DFU readback (SHA-256 `c2195f3be09ed5b5b6b571443a7e6a4915ce287b4adb585bb1f429ba71765166`). On Windows, qFlipper 1.3.3 discovered the device as H743, initialized RPC, read the protocol version and device properties, reported storage not ready and set the RTC. Screen streaming failed with not implemented, as expected. A CLI DFU request was acknowledged and interrupted the serial connection, but the device returned as a serial port rather than enumerating as DFU. Therefore automatic DFU is not yet validated. A later change to the reboot marker has been compiled but still needs hardware testing.
