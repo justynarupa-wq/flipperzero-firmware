@@ -16,5 +16,6 @@ SECTIONS {
  _sidata = LOADADDR(.data);
  .bss (NOLOAD) : { . = ALIGN(8); _sbss = .; *(.bss*) *(COMMON) . = ALIGN(8); _ebss = .; } > RAM
  . = ALIGN(8); end = .; _end = .;
- ASSERT(_ebss <= _estack - 4096, "RAM overflow: reserve main stack")
+ .furi_heap (NOLOAD) : { . = ALIGN(8); __heap_start__ = .; . += 192K; __heap_end__ = .; } > RAM
+ ASSERT(__heap_end__ <= _estack - 4096, "RAM overflow: reserve main stack")
 }
