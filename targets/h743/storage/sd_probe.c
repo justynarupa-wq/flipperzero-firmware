@@ -18,7 +18,7 @@ void HAL_SD_MspInit(SD_HandleTypeDef* h) {
     __HAL_RCC_GPIOD_CLK_ENABLE();
     __HAL_RCC_SDMMC1_CLK_ENABLE();
     GPIO_InitTypeDef gpio={.Mode=GPIO_MODE_AF_PP,.Pull=GPIO_PULLUP,
-        .Speed=GPIO_SPEED_FREQ_VERY_HIGH,.Alternate=GPIO_AF12_SDIO1};
+        .Speed=GPIO_SPEED_FREQ_VERY_HIGH,.Alternate=GPIO_AF12_SDMMC1};
     gpio.Pin=GPIO_PIN_8|GPIO_PIN_9|GPIO_PIN_10|GPIO_PIN_11|GPIO_PIN_12;
     HAL_GPIO_Init(GPIOC,&gpio);
     gpio.Pin=GPIO_PIN_2; HAL_GPIO_Init(GPIOD,&gpio);
@@ -32,13 +32,13 @@ DSTATUS disk_initialize(BYTE d) {
     sd.Init.ClockPowerSave=SDMMC_CLOCK_POWER_SAVE_DISABLE;
     sd.Init.BusWide=SDMMC_BUS_WIDE_1B;
     sd.Init.HardwareFlowControl=SDMMC_HARDWARE_FLOW_CONTROL_DISABLE;
-    /* PLL2: HSI 64 MHz / 8 * 25 / 4 = 50 MHz (SDMMC source PLL2R).
+    /* PLL2: HSI 64 MHz / 8 * 50 / 8 = 50 MHz (SDMMC source PLL2R).
      * Configure before HAL_SD_Init; only this task owns PLL2. */
     RCC_PeriphCLKInitTypeDef clk={0};
     clk.PeriphClockSelection=RCC_PERIPHCLK_SDMMC;
     clk.SdmmcClockSelection=RCC_SDMMCCLKSOURCE_PLL2;
-    clk.PLL2.PLL2M=8; clk.PLL2.PLL2N=25;
-    clk.PLL2.PLL2P=4; clk.PLL2.PLL2Q=4; clk.PLL2.PLL2R=4;
+    clk.PLL2.PLL2M=8; clk.PLL2.PLL2N=50;
+    clk.PLL2.PLL2P=8; clk.PLL2.PLL2Q=8; clk.PLL2.PLL2R=8;
     clk.PLL2.PLL2RGE=RCC_PLL2VCIRANGE_3;
     clk.PLL2.PLL2VCOSEL=RCC_PLL2VCOWIDE;
     clk.PLL2.PLL2FRACN=0;
