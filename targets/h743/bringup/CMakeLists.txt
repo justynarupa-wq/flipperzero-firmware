@@ -9,10 +9,10 @@ set(PORT "${KERNEL}/portable/GCC/ARM_CM7/r0p1")
 if(NOT EXISTS "${PORT}/port.c" OR NOT EXISTS "${DEVICE}/Source/Templates/gcc/startup_stm32h743xx.s")
   message(FATAL_ERROR "Initialize FreeRTOS submodule and provide -DCUBE_H7=... (recursive checkout)")
 endif()
-add_executable(h743_bringup.elf main.c
+add_executable(h743_bringup.elf main.c h743_serial.c
   "${DEVICE}/Source/Templates/gcc/startup_stm32h743xx.s"
   "${DEVICE}/Source/Templates/system_stm32h7xx.c"
-  "${KERNEL}/tasks.c" "${KERNEL}/queue.c" "${KERNEL}/list.c"
+  "${KERNEL}/tasks.c" "${KERNEL}/queue.c" "${KERNEL}/list.c" "${KERNEL}/stream_buffer.c"
   "${KERNEL}/portable/MemMang/heap_4.c" "${PORT}/port.c")
 target_include_directories(h743_bringup.elf PRIVATE . "${CMSIS}/Include" "${DEVICE}/Include" "${KERNEL}/include" "${PORT}" "../../../applications/services/expansion")
 target_compile_definitions(h743_bringup.elf PRIVATE STM32H743xx CORE_CM7)
