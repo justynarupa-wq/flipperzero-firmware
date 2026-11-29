@@ -7,9 +7,13 @@
 #include <string.h>
 #include <stdbool.h>
 #include "gpt.h"
+#include "storage_path.h"
+#include "sd_read.h"
 static SD_HandleTypeDef sd;
 static bool initialized;
 static FATFS fs;
+static FIL read_file;
+static bool read_open;
 static uint32_t block[128] __attribute__((aligned(32)));
 static uint32_t volume_start, volume_sectors;
 static bool raw_read(uint32_t sector, uint8_t* dst, void* context) {
@@ -25,20 +29,15 @@ volatile uint32_t h743_sd_boot_signature, h743_sd_partition_type, h743_sd_partit
 static void inspect_boot_sector(void);
 /* Single-owner, read-only metadata lookup limited to /ext. */
 FRESULT h743_sd_stat(const char* path, uint32_t* size, bool* directory) {
-    if(!path || strncmp(path,"/ext",4)!=0 || (path[4] && path[4]!='/')) return FR_INVALID_NAME;
-    const char* suffix=path+4;
-    if(strlen(suffix)>250 || strchr(suffix,':') || strchr(suffix,'\\')) return FR_INVALID_NAME;
-    for(const char* p=suffix; *p; ++p) {
-        if((*p=='/' || p==suffix) && p[0]=='/' && p[1]=='.' &&
-           (p[2]=='/' || p[2]=='\0' || (p[2]=='.' && (p[3]=='/' || p[3]=='\0'))))
-            return FR_INVALID_NAME;
-    }
+    if(read_open) return FR_LOCKED;
+    char name[256];
+    if(!h743_storage_path(path,name,sizeof(name))) return FR_INVALID_NAME;
+    const char* suffix=name+2;
     FRESULT result=f_mount(&fs,"0:",1);
     if(result==FR_OK) {
         if(!*suffix || strcmp(suffix,"/")==0) {*size=0;*directory=true;}
         else {
-            char name[256]; FILINFO info;
-            name[0]='0';name[1]=':';strcpy(name+2,suffix);
+            FILINFO info;
             result=f_stat(name,&info);
             if(result==FR_OK) {
                 if((uint64_t)info.fsize>UINT32_MAX) result=FR_INVALID_PARAMETER;
@@ -49,8 +48,36 @@ FRESULT h743_sd_stat(const char* path, uint32_t* size, bool* directory) {
     f_mount(NULL,"0:",0);
     return result;
 }
+/* Streaming file API. The RPC transport must close it on disconnect. */
+void h743_sd_read_close(void) {
+    if(!read_open) return;
+    f_close(&read_file);
+    read_open=false;
+    f_mount(NULL,"0:",0);
+}
+FRESULT h743_sd_read_open(const char* path) {
+    char name[256];
+    if(read_open) return FR_LOCKED;
+    if(!h743_storage_path(path,name,sizeof(name)) || !name[2] || strcmp(name+2,"/")==0)
+        return FR_INVALID_NAME;
+    FRESULT result=f_mount(&fs,"0:",1);
+    if(result==FR_OK) result=f_open(&read_file,name,FA_READ);
+    if(result==FR_OK) read_open=true;
+    else f_mount(NULL,"0:",0);
+    return result;
+}
+FRESULT h743_sd_read_next(void* buffer, unsigned capacity, unsigned* bytes, bool* more) {
+    if(!read_open || !buffer || !bytes || !more || !capacity) return FR_INVALID_PARAMETER;
+    UINT received=0;
+    FRESULT result=f_read(&read_file,buffer,capacity,&received);
+    *bytes=received;
+    *more=result==FR_OK && f_tell(&read_file)<f_size(&read_file);
+    if(result!=FR_OK || !*more) h743_sd_read_close();
+    return result;
+}
 /* Called only by the RPC task; the standalone probe is disabled in RPC builds. */
 bool h743_sd_space(uint64_t* total, uint64_t* free_space) {
+    if(read_open) return false;
     FATFS* mounted = NULL;
     DWORD free_clusters = 0;
     FRESULT result = f_mount(&fs, "0:", 1);

@@ -31,6 +31,10 @@ jobs:
         run: |
           cc -std=c11 -Wall -Wextra -Werror targets/h743/storage/gpt.c targets/h743/storage/test_gpt.c -o /tmp/h743-gpt-test
           /tmp/h743-gpt-test
+      - name: Test storage path mapping
+        run: |
+          cc -std=c11 -Wall -Wextra -Werror targets/h743/storage/storage_path.c targets/h743/storage/test_storage_path.c -o /tmp/h743-path-test
+          /tmp/h743-path-test
       - name: Test RPC messages and streaming transport
         run: |
           for test in rpc_core rpc_transport; do
