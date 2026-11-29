@@ -31,6 +31,7 @@ static volatile bool terminal_open, rx_armed;
 static volatile uint32_t generation;
 static volatile uint16_t length;
 volatile uint32_t h743_usb_result;
+volatile uint32_t h743_usb_stack_free_words;
 static uint8_t line[7]={0x00,0xC2,0x01,0,0,0,8};
 static uint8_t device_desc[]={18,1,0,2,2,0,0,64,H743_USB_VID&255,H743_USB_VID>>8,H743_USB_PID&255,H743_USB_PID>>8,0,1,1,2,3,1};
 static uint8_t lang[]={4,3,9,4};
@@ -207,6 +208,7 @@ static void probe(void* arg){
             extern void h743_request_dfu(void);
             h743_request_dfu();
         }
+        h743_usb_stack_free_words=uxTaskGetStackHighWaterMark(NULL);
         vTaskDelay(1);
     }
 #else
@@ -230,4 +232,5 @@ static void probe(void* arg){
     }
 #endif
 }
-void h743_usb_probe_start(void){configASSERT(xTaskCreate(probe,"CDCProbe",1024,NULL,3,NULL)==pdPASS);}
+/* FatFs LFN stat and protobuf decoding can nest over 4 KiB of stack. */
+void h743_usb_probe_start(void){configASSERT(xTaskCreate(probe,"CDCProbe",2048,NULL,3,NULL)==pdPASS);}
