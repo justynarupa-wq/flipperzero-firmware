@@ -1,0 +1,2 @@
+# USB CDC integration plan
+H743 USB OTG FS uses PA11/PA12 AF10 and a valid 48 MHz USB kernel clock. The WB55 USB peripheral driver cannot be directly reused. Use STM32CubeH7 PCD + USB Device CDC middleware, with bounded RX/TX queues and a separate RPC service task. Do not impersonate official Flipper VID/PID or enable stock update/DFU. Test enumeration, CDC line state, disconnect and backpressure before RPC integration. This is a design note, not implemented USB firmware.
