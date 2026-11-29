@@ -83,6 +83,14 @@ int main(void) {
 #elif defined(H743_FURI_SMOKE)
     h743_furi_smoke_start();
 #endif
+#ifdef H743_SD
+    extern void h743_sd_probe_start(void);
+    h743_sd_probe_start();
+#endif
+#ifdef H743_USB
+    extern void h743_usb_probe_start(void);
+    h743_usb_probe_start();
+#endif
     vTaskStartScheduler(); bringup_panic();
     return 0;
 }
