@@ -1,5 +1,9 @@
 Import("ENV")
 
+if str(ENV.get("TARGET_HW", "7")) == "743":
+    cpu_flags = ["-mcpu=cortex-m7", "-mfloat-abi=hard", "-mfpu=fpv5-d16"]
+else:
+    cpu_flags = ["-mcpu=cortex-m4", "-mfloat-abi=hard", "-mfpu=fpv4-sp-d16"]
 
 ENV.AppendUnique(
     CFLAGS=[
@@ -15,9 +19,7 @@ ENV.AppendUnique(
         "-ftemplate-depth=4096",
     ],
     CCFLAGS=[
-        "-mcpu=cortex-m4",
-        "-mfloat-abi=hard",
-        "-mfpu=fpv4-sp-d16",
+        *cpu_flags,
         "-mthumb",
         # "-MMD",
         # "-MP",
@@ -43,9 +45,7 @@ ENV.AppendUnique(
         *GetOption("extra_defines"),
     ],
     LINKFLAGS=[
-        "-mcpu=cortex-m4",
-        "-mfloat-abi=hard",
-        "-mfpu=fpv4-sp-d16",
+        *cpu_flags,
         "-mlittle-endian",
         "-mthumb",
         "-Wl,--no-warn-rwx-segment",

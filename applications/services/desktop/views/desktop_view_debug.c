@@ -18,6 +18,16 @@ void desktop_debug_set_callback(
 }
 
 void desktop_debug_render(Canvas* canvas, void* model) {
+#ifdef H743_LIMITED_PROFILE
+    UNUSED(model);
+    canvas_clear(canvas);
+    canvas_set_color(canvas, ColorBlack);
+    canvas_set_font(canvas, FontPrimary);
+    canvas_draw_str(canvas, 0, 15, "H743 limited");
+    canvas_set_font(canvas, FontSecondary);
+    canvas_draw_str(canvas, 0, 29, "Desktop service");
+    canvas_draw_str(canvas, 0, 43, "Hardware info unavailable");
+#else
     UNUSED(model);
     canvas_clear(canvas);
     const Version* ver;
@@ -83,6 +93,7 @@ void desktop_debug_render(Canvas* canvas, void* model) {
     snprintf(
         buffer, sizeof(buffer), "[%d] %s", version_get_target(ver), version_get_gitbranch(ver));
     canvas_draw_str(canvas, 0, 50 + STATUS_BAR_Y_SHIFT, buffer);
+#endif
 }
 
 View* desktop_debug_get_view(DesktopDebugView* debug_view) {

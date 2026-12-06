@@ -1,6 +1,6 @@
 #pragma once
 #include <stdint.h>
-extern uint32_t SystemCoreClock;
+#include "stm32h7xx.h"
 void bringup_panic(void);
 #define configCPU_CLOCK_HZ SystemCoreClock
 #define configTICK_RATE_HZ_RAW 1000
@@ -10,8 +10,8 @@ void bringup_panic(void);
 #define configMAX_PRIORITIES 32
 #define configMINIMAL_STACK_SIZE 128
 #ifdef H743_FURI_RUNTIME
-extern uint8_t __heap_start__, __heap_end__;
-#define configTOTAL_HEAP_SIZE ((size_t)(&__heap_end__ - &__heap_start__))
+#include "memory_symbols.h"
+#define configTOTAL_HEAP_SIZE ((size_t)&__heap_end__ - (size_t)&__heap_start__)
 #define configGENERATE_RUN_TIME_STATS 1
 #define portGET_RUN_TIME_COUNTER_VALUE() (DWT->CYCCNT)
 #define portCONFIGURE_TIMER_FOR_RUN_TIME_STATS() do {} while(0)
@@ -37,7 +37,6 @@ extern uint8_t __heap_start__, __heap_end__;
 #define INCLUDE_xTimerPendFunctionCall 1
 #define configSUPPORT_DYNAMIC_ALLOCATION 1
 #define configSUPPORT_STATIC_ALLOCATION 1
-#define configKERNEL_PROVIDED_STATIC_MEMORY 1
 #define configNUM_THREAD_LOCAL_STORAGE_POINTERS 1
 #define configTASK_NOTIFICATION_ARRAY_ENTRIES 3
 #define configUSE_TRACE_FACILITY 1
@@ -45,6 +44,7 @@ extern uint8_t __heap_start__, __heap_end__;
 #define INCLUDE_xTaskGetSchedulerState 1
 #define INCLUDE_xTaskGetCurrentTaskHandle 1
 #define INCLUDE_xTaskGetIdleTaskHandle 1
+#define INCLUDE_xSemaphoreGetMutexHolder 1
 #define INCLUDE_eTaskGetState 1
 #define INCLUDE_vTaskDelete 1
 #define INCLUDE_uxTaskGetStackHighWaterMark 1
@@ -63,4 +63,8 @@ extern uint8_t __heap_start__, __heap_end__;
 #define INCLUDE_vTaskSuspend 1
 #define vPortSVCHandler SVC_Handler
 #define xPortPendSVHandler PendSV_Handler
+#ifdef H743_FURI_RUNTIME
+#define xPortSysTickHandler h743_xPortSysTickHandler
+#else
 #define xPortSysTickHandler SysTick_Handler
+#endif

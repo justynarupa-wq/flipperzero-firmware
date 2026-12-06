@@ -66,7 +66,11 @@ const char* storage_data_status_text(StorageData* storage) {
 }
 
 void storage_data_timestamp(StorageData* storage) {
+#ifdef H743_LIMITED_PROFILE
+    storage->timestamp = 0;
+#else
     storage->timestamp = furi_hal_rtc_get_timestamp();
+#endif
 }
 
 uint32_t storage_data_get_timestamp(StorageData* storage) {

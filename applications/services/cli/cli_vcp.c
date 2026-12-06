@@ -243,7 +243,11 @@ static void cli_vcp_internal_event_happened(FuriEventLoopObject* object, void* c
             cli_vcp->own_pipe, cli_vcp_shell_ready, FuriEventLoopEventFlagEdge);
         furi_delay_ms(33); // we are too fast, minicom isn't ready yet
         cli_vcp->shell = cli_shell_alloc(
+#ifdef H743_LIMITED_PROFILE
+            cli_main_motd, NULL, cli_vcp->shell_pipe, cli_vcp->main_registry, NULL);
+#else
             cli_main_motd, NULL, cli_vcp->shell_pipe, cli_vcp->main_registry, &cli_main_ext_config);
+#endif
         cli_shell_start(cli_vcp->shell);
         break;
     }

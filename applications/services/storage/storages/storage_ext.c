@@ -15,6 +15,10 @@ typedef FRESULT SDError;
 
 #define TAG "StorageExt"
 
+#ifdef H743_LIMITED_PROFILE
+volatile uint32_t h743_storage_ext_result;
+#endif
+
 /********************* Definitions ********************/
 
 typedef struct {
@@ -92,6 +96,10 @@ static bool sd_mount_card_internal(StorageData* storage, bool notify) {
     }
 
     storage_data_timestamp(storage);
+
+#ifdef H743_LIMITED_PROFILE
+    h743_storage_ext_result = 0x53540000U | (uint32_t)storage->status;
+#endif
 
     return result;
 }

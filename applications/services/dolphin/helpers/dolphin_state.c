@@ -18,7 +18,11 @@
 #define BUTTHURT_MIN                 0
 
 DolphinState* dolphin_state_alloc(void) {
+#ifdef H743_LIMITED_PROFILE
+    return calloc(1, sizeof(DolphinState));
+#else
     return malloc(sizeof(DolphinState));
+#endif
 }
 
 void dolphin_state_free(DolphinState* dolphin_state) {
@@ -26,6 +30,11 @@ void dolphin_state_free(DolphinState* dolphin_state) {
 }
 
 void dolphin_state_save(DolphinState* dolphin_state) {
+#ifdef H743_LIMITED_PROFILE
+    UNUSED(dolphin_state);
+    FURI_LOG_D(TAG, "Persistent state disabled in H743 limited profile");
+    return;
+#else
     if(!dolphin_state->dirty) {
         return;
     }
@@ -44,9 +53,14 @@ void dolphin_state_save(DolphinState* dolphin_state) {
     } else {
         FURI_LOG_E(TAG, "Failed to save state");
     }
+#endif
 }
 
 void dolphin_state_load(DolphinState* dolphin_state) {
+#ifdef H743_LIMITED_PROFILE
+    memset(dolphin_state, 0, sizeof(DolphinState));
+    return;
+#else
     bool success = saved_struct_load(
         DOLPHIN_STATE_PATH,
         &dolphin_state->data,
@@ -68,12 +82,17 @@ void dolphin_state_load(DolphinState* dolphin_state) {
         dolphin_state->dirty = true;
         dolphin_state_save(dolphin_state);
     }
+#endif
 }
 
 uint64_t dolphin_state_timestamp(void) {
+#ifdef H743_LIMITED_PROFILE
+    return 0;
+#else
     DateTime datetime;
     furi_hal_rtc_get_datetime(&datetime);
     return datetime_datetime_to_timestamp(&datetime);
+#endif
 }
 
 bool dolphin_state_is_levelup(uint32_t icounter) {

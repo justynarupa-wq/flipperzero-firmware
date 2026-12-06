@@ -77,10 +77,18 @@ static void rpc_system_property_get_process(const PB_Main* request, void* contex
 
     if(!furi_string_cmp(topkey, PROPERTY_CATEGORY_DEVICE_INFO)) {
         furi_hal_info_get(rpc_system_property_get_callback, '.', &property_context);
-    } else if(!furi_string_cmp(topkey, PROPERTY_CATEGORY_POWER_INFO)) {
-        furi_hal_power_info_get(rpc_system_property_get_callback, '.', &property_context);
-    } else if(!furi_string_cmp(topkey, PROPERTY_CATEGORY_POWER_DEBUG)) {
-        furi_hal_power_debug_get(rpc_system_property_get_callback, &property_context);
+    } else if(!furi_string_cmp(topkey, PROPERTY_CATEGORY_POWER_INFO) ||
+              !furi_string_cmp(topkey, PROPERTY_CATEGORY_POWER_DEBUG)) {
+#ifdef H743_LIMITED_PROFILE
+        rpc_send_and_release_empty(
+            session, request->command_id, PB_CommandStatus_ERROR_NOT_IMPLEMENTED);
+#else
+        if(!furi_string_cmp(topkey, PROPERTY_CATEGORY_POWER_INFO)) {
+            furi_hal_power_info_get(rpc_system_property_get_callback, '.', &property_context);
+        } else {
+            furi_hal_power_debug_get(rpc_system_property_get_callback, &property_context);
+        }
+#endif
     } else {
         rpc_send_and_release_empty(
             session, request->command_id, PB_CommandStatus_ERROR_INVALID_PARAMETERS);

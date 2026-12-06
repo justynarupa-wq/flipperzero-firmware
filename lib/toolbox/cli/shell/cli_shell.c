@@ -10,8 +10,10 @@
 #include <m-array.h>
 #include <loader/loader.h>
 #include <toolbox/pipe.h>
+#ifndef H743_LIMITED_PROFILE
 #include <flipper_application/plugins/plugin_manager.h>
 #include <loader/firmware_api/firmware_api.h>
+#endif
 #include <storage/storage.h>
 
 #define TAG "CliShell"
@@ -163,7 +165,9 @@ void cli_shell_execute_command(CliShell* cli_shell, FuriString* command) {
     FuriString* args = furi_string_alloc_set(command);
     furi_string_right(args, space + 1);
 
+#ifndef H743_LIMITED_PROFILE
     PluginManager* plugin_manager = NULL;
+#endif
     Loader* loader = furi_record_open(RECORD_LOADER);
     bool loader_locked = false;
     CliRegistryCommand command_data;
@@ -179,6 +183,10 @@ void cli_shell_execute_command(CliShell* cli_shell, FuriString* command) {
 
         // load external command
         if(command_data.flags & CliCommandFlagExternal) {
+#ifdef H743_LIMITED_PROFILE
+            printf(ANSI_FG_RED "external CLI commands are unavailable on H743" ANSI_RESET);
+            break;
+#else
             const CliCommandExternalConfig* ext_config = cli_shell->ext_config;
             plugin_manager = plugin_manager_alloc(
                 ext_config->appid, CLI_PLUGIN_API_VERSION, firmware_api_interface);
@@ -207,6 +215,7 @@ void cli_shell_execute_command(CliShell* cli_shell, FuriString* command) {
 
             // external commands have to run in an external thread
             furi_check(!(command_data.flags & CliCommandFlagUseShellThread));
+#endif
         }
 
         // lock loader
@@ -250,7 +259,9 @@ void cli_shell_execute_command(CliShell* cli_shell, FuriString* command) {
     furi_record_close(RECORD_LOADER);
 
     // unload external command
+#ifndef H743_LIMITED_PROFILE
     if(plugin_manager) plugin_manager_free(plugin_manager);
+#endif
 }
 
 const char* cli_shell_get_prompt(CliShell* cli_shell) {

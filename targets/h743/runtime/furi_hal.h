@@ -1,3 +1,10 @@
 #pragma once
 #include "furi.h"
 #include <furi_hal_cortex.h>
+#include <furi_hal_debug.h>
+#include <furi_hal_power.h>
+#include <furi_hal_random.h>
+#include <furi_hal_rtc.h>
+#include <furi_hal_speaker.h>
+#include <furi_hal_vibro.h>
+#include "furi_hal_usb.h"

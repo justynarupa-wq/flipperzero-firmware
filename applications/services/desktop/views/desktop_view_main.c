@@ -8,6 +8,10 @@
 
 #include "desktop_view_main.h"
 
+#ifdef H743_LIMITED_PROFILE
+extern volatile uint32_t h743_desktop_input_result;
+#endif
+
 struct DesktopMainView {
     View* view;
     DesktopMainViewCallback callback;
@@ -48,6 +52,12 @@ bool desktop_main_input_callback(InputEvent* event, void* context) {
     furi_assert(context);
 
     DesktopMainView* main_view = context;
+
+#ifdef H743_LIMITED_PROFILE
+    if(event->key == InputKeyBack && event->type == InputTypeShort) {
+        h743_desktop_input_result = 0x48494E56U;
+    }
+#endif
 
     if(main_view->dummy_mode == false) {
         if(event->type == InputTypeShort) {

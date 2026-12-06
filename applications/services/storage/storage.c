@@ -13,6 +13,10 @@
 
 #define TAG "Storage"
 
+#ifdef H743_LIMITED_PROFILE
+volatile uint32_t h743_storage_stage;
+#endif
+
 static void storage_app_sd_icon_draw_callback(Canvas* canvas, void* context) {
     furi_assert(canvas);
     furi_assert(context);
@@ -32,6 +36,9 @@ static void storage_app_sd_icon_draw_callback(Canvas* canvas, void* context) {
 }
 
 Storage* storage_app_alloc(void) {
+#ifdef H743_LIMITED_PROFILE
+    h743_storage_stage = 0x53530001U;
+#endif
     Storage* app = malloc(sizeof(Storage));
     app->message_queue = furi_message_queue_alloc(8, sizeof(StorageMessage));
     app->pubsub = furi_pubsub_alloc();
@@ -41,7 +48,13 @@ Storage* storage_app_alloc(void) {
         storage_data_timestamp(&app->storage[i]);
     }
 
+#ifdef H743_LIMITED_PROFILE
+    h743_storage_stage = 0x53530002U;
+#endif
     storage_ext_init(&app->storage[ST_EXT]);
+#ifdef H743_LIMITED_PROFILE
+    h743_storage_stage = 0x53530003U;
+#endif
 
     // sd icon gui
     app->sd_gui.enabled = (app->storage[ST_EXT].status != StorageStatusNotReady);
@@ -53,6 +66,9 @@ Storage* storage_app_alloc(void) {
     Gui* gui = furi_record_open(RECORD_GUI);
     gui_add_view_port(gui, app->sd_gui.view_port, GuiLayerStatusBarLeft);
     furi_record_close(RECORD_GUI);
+#ifdef H743_LIMITED_PROFILE
+    h743_storage_stage = 0x53530004U;
+#endif
 
     return app;
 }
@@ -99,8 +115,17 @@ void storage_tick(Storage* app) {
 
 int32_t storage_srv(void* p) {
     UNUSED(p);
+#ifdef H743_LIMITED_PROFILE
+    h743_storage_stage = 0x53530005U;
+#endif
     Storage* app = storage_app_alloc();
+#ifdef H743_LIMITED_PROFILE
+    h743_storage_stage = 0x53530006U;
+#endif
     furi_record_create(RECORD_STORAGE, app);
+#ifdef H743_LIMITED_PROFILE
+    h743_storage_stage = 0x53530007U;
+#endif
 
     StorageMessage message;
     while(1) {

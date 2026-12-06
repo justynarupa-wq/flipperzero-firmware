@@ -5,6 +5,13 @@
 #include <furi_hal.h>
 #include <toolbox/pipe.h>
 
+#ifdef H743_LIMITED_PROFILE
+#include <h743_usb_log.h>
+#define H743_RPC_DIAGNOSTIC(message) h743_usb_log(message)
+#else
+#define H743_RPC_DIAGNOSTIC(message) ((void)0)
+#endif
+
 #define TAG "RpcCli"
 
 typedef struct {
@@ -20,6 +27,7 @@ static void rpc_cli_send_bytes_callback(void* context, uint8_t* bytes, size_t by
     furi_assert(bytes);
     furi_assert(bytes_len > 0);
     CliRpc* cli_rpc = context;
+    H743_RPC_DIAGNOSTIC("RPC response bytes queued\r\n");
     pipe_send(cli_rpc->pipe, bytes, bytes_len);
 }
 
@@ -49,10 +57,12 @@ void rpc_cli_command_start_session(PipeSide* pipe, FuriString* args, void* conte
     furi_hal_usb_lock();
     RpcSession* rpc_session = rpc_session_open(rpc, RpcOwnerUsb);
     if(rpc_session == NULL) {
+        H743_RPC_DIAGNOSTIC("RPC session open failed\r\n");
         printf("Session start error\r\n");
         furi_hal_usb_unlock();
         return;
     }
+    H743_RPC_DIAGNOSTIC("RPC session opened\r\n");
 
     CliRpc cli_rpc = {.pipe = pipe, .session_close_request = false};
     cli_rpc.terminate_semaphore = furi_semaphore_alloc(1, 0);
@@ -63,6 +73,7 @@ void rpc_cli_command_start_session(PipeSide* pipe, FuriString* args, void* conte
 
     uint8_t* buffer = malloc(CLI_READ_BUFFER_SIZE);
     size_t size_received = 0;
+    bool input_reported = false;
 
     while(1) {
         size_t to_receive = CLAMP(pipe_bytes_available(cli_rpc.pipe), CLI_READ_BUFFER_SIZE, 1UL);
@@ -72,6 +83,10 @@ void rpc_cli_command_start_session(PipeSide* pipe, FuriString* args, void* conte
         }
 
         if(size_received) {
+            if(!input_reported) {
+                H743_RPC_DIAGNOSTIC("RPC request bytes received\r\n");
+                input_reported = true;
+            }
             size_t fed_bytes = rpc_session_feed(rpc_session, buffer, size_received, 3000);
             (void)fed_bytes;
             furi_assert(fed_bytes == size_received);
@@ -82,6 +97,7 @@ void rpc_cli_command_start_session(PipeSide* pipe, FuriString* args, void* conte
 
     furi_check(
         furi_semaphore_acquire(cli_rpc.terminate_semaphore, FuriWaitForever) == FuriStatusOk);
+    H743_RPC_DIAGNOSTIC("RPC session stopped\r\n");
 
     furi_semaphore_free(cli_rpc.terminate_semaphore);
 

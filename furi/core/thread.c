@@ -156,6 +156,7 @@ static void furi_thread_body(void* context) {
 }
 
 static void furi_thread_init_common(FuriThread* thread) {
+    memset(thread, 0, sizeof(*thread));
     thread->output.buffer = furi_string_alloc();
     thread->input.unread_buffer = furi_string_alloc();
 

@@ -15,7 +15,16 @@
 #include <stdio.h>
 #include <m-dict.h>
 
+#ifndef H743_LIMITED_PROFILE
 #include <bt/bt_service/bt.h>
+#endif
+
+#ifdef H743_LIMITED_PROFILE
+void* rpc_system_gpio_alloc(RpcSession* session) {
+    UNUSED(session);
+    return NULL;
+}
+#endif
 
 #define TAG "RpcSrv"
 
@@ -326,6 +335,7 @@ static int32_t rpc_session_worker(void* context) {
                 }
                 furi_mutex_release(session->callbacks_mutex);
 
+#ifndef H743_LIMITED_PROFILE
                 if(session->owner == RpcOwnerBle) {
                     // Disconnect BLE session
                     FURI_LOG_E("RPC", "BLE session closed due to a decode error");
@@ -334,6 +344,7 @@ static int32_t rpc_session_worker(void* context) {
                     furi_record_close(RECORD_BT);
                     FURI_LOG_E("RPC", "Finished disconnecting the BLE session");
                 }
+#endif
             }
         }
 

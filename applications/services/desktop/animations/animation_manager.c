@@ -97,11 +97,16 @@ void animation_manager_set_interact_callback(
 
 void animation_manager_set_dummy_mode_state(AnimationManager* animation_manager, bool enabled) {
     furi_assert(animation_manager);
+#ifdef H743_LIMITED_PROFILE
+    UNUSED(enabled);
+    animation_manager->dummy_mode = true;
+#else
     // Prevent change of animations if mode is the same
     if(animation_manager->dummy_mode != enabled) {
         animation_manager->dummy_mode = enabled;
         animation_manager_start_new_idle(animation_manager);
     }
+#endif
 }
 
 static void animation_manager_storage_callback(const void* message, void* context) {
@@ -302,7 +307,11 @@ static void animation_manager_replace_current_animation(
 }
 
 AnimationManager* animation_manager_alloc(void) {
+#ifdef H743_LIMITED_PROFILE
+    AnimationManager* animation_manager = calloc(1, sizeof(AnimationManager));
+#else
     AnimationManager* animation_manager = malloc(sizeof(AnimationManager));
+#endif
     animation_manager->animation_view = bubble_animation_view_alloc();
     animation_manager->view_stack = view_stack_alloc();
     View* animation_view = bubble_animation_get_view(animation_manager->animation_view);
@@ -324,6 +333,9 @@ AnimationManager* animation_manager_alloc(void) {
         dolphin_get_pubsub(dolphin), animation_manager_dolphin_callback, animation_manager);
     furi_record_close(RECORD_DOLPHIN);
 
+#ifdef H743_LIMITED_PROFILE
+    animation_manager->dummy_mode = true;
+#endif
     animation_manager->blocking_shown_sd_ok = true;
     if(!animation_manager_check_blocking(animation_manager)) {
         animation_manager_start_new_idle(animation_manager);
@@ -366,6 +378,7 @@ static bool animation_manager_is_valid_idle_animation(
 
     bool result = true;
 
+#ifndef H743_LIMITED_PROFILE
     if(!strcmp(info->name, BAD_BATTERY_ANIMATION_NAME)) {
         Power* power = furi_record_open(RECORD_POWER);
         bool battery_is_well = power_is_battery_healthy(power);
@@ -373,6 +386,7 @@ static bool animation_manager_is_valid_idle_animation(
 
         result = !battery_is_well;
     }
+#endif
     if(!strcmp(info->name, NO_SD_ANIMATION_NAME)) {
         Storage* storage = furi_record_open(RECORD_STORAGE);
         FS_Error sd_status = storage_sd_status(storage);
@@ -392,6 +406,10 @@ static bool animation_manager_is_valid_idle_animation(
 
 static StorageAnimation*
     animation_manager_select_idle_animation(AnimationManager* animation_manager) {
+#ifdef H743_LIMITED_PROFILE
+    (void)animation_manager;
+    return animation_storage_find_animation(HARDCODED_ANIMATION_NAME);
+#else
     if(animation_manager->dummy_mode) {
         return animation_storage_find_animation(HARDCODED_ANIMATION_NAME);
     }
@@ -453,6 +471,7 @@ static StorageAnimation*
 
     furi_assert(selected);
     return selected;
+#endif
 }
 
 bool animation_manager_is_animation_loaded(AnimationManager* animation_manager) {

@@ -5,6 +5,10 @@
 #include <flipper.pb.h>
 #include <gui.pb.h>
 
+#ifdef H743_LIMITED_PROFILE
+#include <virtual_input_state.h>
+#endif
+
 // Contract assertion
 _Static_assert(InputKeyMAX == 6, "InputKeyMAX");
 _Static_assert(InputTypeMAX == 5, "InputTypeMAX");
@@ -70,6 +74,9 @@ typedef struct {
 
     uint32_t input_key_counter[InputKeyMAX];
     uint32_t input_counter;
+#ifdef H743_LIMITED_PROFILE
+    H743VirtualInputState h743_input_state;
+#endif
 
     ViewPort* rpc_session_active_viewport;
 } RpcGuiSystem;
@@ -205,8 +212,10 @@ static void
     RpcSession* session = rpc_gui->session;
     furi_assert(session);
 
-    bool is_valid = (request->content.gui_send_input_event_request.key < (int32_t)InputKeyMAX) &&
-                    (request->content.gui_send_input_event_request.type < (int32_t)InputTypeMAX);
+    int32_t input_key = (int32_t)request->content.gui_send_input_event_request.key;
+    int32_t input_type = (int32_t)request->content.gui_send_input_event_request.type;
+    bool is_valid = (input_key >= 0) && (input_key < (int32_t)InputKeyMAX) &&
+                    (input_type >= 0) && (input_type < (int32_t)InputTypeMAX);
 
     if(!is_valid) {
         rpc_send_and_release_empty(
@@ -214,9 +223,28 @@ static void
         return;
     }
 
+#ifdef H743_LIMITED_PROFILE
+    H743VirtualInputBatch batch;
+    InputKey key = (InputKey)input_key;
+    InputType type = (InputType)input_type;
+    if(!h743_virtual_input_state_submit_batch(&rpc_gui->h743_input_state, key, type, &batch)) {
+        rpc_send_and_release_empty(
+            session, request->command_id, PB_CommandStatus_ERROR_INVALID_PARAMETERS);
+        return;
+    }
+    for(size_t index = 0; index < batch.count; index++) {
+        const H743VirtualInputEvent* source = &batch.events[index];
+        InputEvent event = {
+            .sequence = source->sequence,
+            .key = source->key,
+            .type = source->type,
+        };
+        furi_pubsub_publish(rpc_gui->input_events, &event);
+    }
+#else
     InputEvent event = {
-        .key = (int32_t)request->content.gui_send_input_event_request.key,
-        .type = (int32_t)request->content.gui_send_input_event_request.type,
+        .key = input_key,
+        .type = input_type,
     };
 
     // Event sequence shenanigans
@@ -236,6 +264,7 @@ static void
 
     // Submit event
     furi_pubsub_publish(rpc_gui->input_events, &event);
+#endif
     rpc_send_and_release_empty(session, request->command_id, PB_CommandStatus_OK);
 }
 
@@ -397,7 +426,12 @@ static void rpc_active_session_icon_draw_callback(Canvas* canvas, void* context)
 void* rpc_system_gui_alloc(RpcSession* session) {
     furi_assert(session);
 
+#ifdef H743_LIMITED_PROFILE
+    RpcGuiSystem* rpc_gui = calloc(1, sizeof(RpcGuiSystem));
+#else
     RpcGuiSystem* rpc_gui = malloc(sizeof(RpcGuiSystem));
+#endif
+    furi_check(rpc_gui);
     rpc_gui->gui = furi_record_open(RECORD_GUI);
     rpc_gui->input_events = furi_record_open(RECORD_INPUT_EVENTS);
     rpc_gui->session = session;
@@ -447,6 +481,19 @@ void rpc_system_gui_free(void* context) {
     furi_assert(rpc_gui->gui);
 
     // Release ongoing inputs to avoid lockup
+#ifdef H743_LIMITED_PROFILE
+    for(InputKey key = 0; key < InputKeyMAX; key++) {
+        uint32_t sequence;
+        if(h743_virtual_input_state_release(&rpc_gui->h743_input_state, key, &sequence)) {
+            InputEvent event = {
+                .sequence = sequence,
+                .key = key,
+                .type = InputTypeRelease,
+            };
+            furi_pubsub_publish(rpc_gui->input_events, &event);
+        }
+    }
+#else
     for(InputKey key = 0; key < InputKeyMAX; key++) {
         if(rpc_gui->input_key_counter[key] != RPC_GUI_INPUT_RESET) {
             InputEvent event = {
@@ -458,6 +505,7 @@ void rpc_system_gui_free(void* context) {
             furi_pubsub_publish(rpc_gui->input_events, &event);
         }
     }
+#endif
 
     if(rpc_gui->virtual_display_view_port) {
         gui_remove_view_port(rpc_gui->gui, rpc_gui->virtual_display_view_port);

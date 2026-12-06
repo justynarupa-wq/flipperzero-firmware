@@ -1,4 +1,9 @@
 #include "notification.h"
+#include <ctype.h>
+#include <math.h>
+#include <strings.h>
+
+#include <furi.h>
 #include <toolbox/strint.h>
 
 /*

@@ -24,6 +24,8 @@ A target definition file, `target.json`, is a JSON file that can contain the fol
 * `excluded_headers`: list of headers from the inherited configuration(s) NOT to be included in generated SDK.
 * `excluded_modules`: list of strings specifying fbt library (module) names to exclude from being used to configure build environment.
 
+Paths in target definitions may use SCons environment variables, which are expanded when the target is loaded. Paths without variables are relative to the target folder. The experimental H743 target uses `H743_CUBE_DIR` for its external STM32CubeH7 CMSIS startup and headers.
+
 
 ## Apps & Hardware
 

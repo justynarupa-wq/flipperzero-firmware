@@ -12,6 +12,10 @@
 
 #define TAG "NotificationSrv"
 
+#ifdef H743_LIMITED_PROFILE
+volatile uint32_t h743_notification_stage;
+#endif
+
 static const uint8_t minimal_delay = 100;
 static const uint8_t led_off_values[NOTIFICATION_LED_COUNT] = {0x00, 0x00, 0x00};
 
@@ -57,9 +61,13 @@ static void
 }
 
 static void notification_apply_lcd_contrast(NotificationApp* app) {
+#ifdef H743_LIMITED_PROFILE
+    UNUSED(app);
+#else
     Gui* gui = furi_record_open(RECORD_GUI);
     u8x8_d_st756x_set_contrast(&gui->canvas->fb.u8x8, app->settings.contrast);
     furi_record_close(RECORD_GUI);
+#endif
 }
 
 static bool notification_is_any_led_layer_internal_and_not_empty(NotificationApp* app) {
@@ -553,6 +561,7 @@ static NotificationApp* notification_app_alloc(void) {
     return app;
 }
 
+#ifndef H743_LIMITED_PROFILE
 static void notification_storage_callback(const void* message, void* context) {
     furi_assert(context);
     NotificationApp* app = context;
@@ -574,8 +583,12 @@ static void notification_apply_settings(NotificationApp* app) {
 
     notification_apply_lcd_contrast(app);
 }
+#endif
 
 static void notification_init_settings(NotificationApp* app) {
+#ifdef H743_LIMITED_PROFILE
+    UNUSED(app);
+#else
     Storage* storage = furi_record_open(RECORD_STORAGE);
     furi_pubsub_subscribe(storage_get_pubsub(storage), notification_storage_callback, app);
 
@@ -585,14 +598,24 @@ static void notification_init_settings(NotificationApp* app) {
     }
 
     notification_apply_settings(app);
+#endif
 }
 
 // App
 int32_t notification_srv(void* p) {
     UNUSED(p);
+#ifdef H743_LIMITED_PROFILE
+    h743_notification_stage = 0x4E530001U;
+#endif
     NotificationApp* app = notification_app_alloc();
+#ifdef H743_LIMITED_PROFILE
+    h743_notification_stage = 0x4E530002U;
+#endif
 
     notification_init_settings(app);
+#ifdef H743_LIMITED_PROFILE
+    h743_notification_stage = 0x4E530003U;
+#endif
 
     notification_vibro_off();
     notification_sound_off();
@@ -601,7 +624,13 @@ int32_t notification_srv(void* p) {
     notification_apply_internal_led_layer(&app->led[1], 0x00);
     notification_apply_internal_led_layer(&app->led[2], 0x00);
 
+#ifdef H743_LIMITED_PROFILE
+    h743_notification_stage = 0x4E530004U;
+#endif
     furi_record_create(RECORD_NOTIFICATION, app);
+#ifdef H743_LIMITED_PROFILE
+    h743_notification_stage = 0x4E530005U;
+#endif
 
     NotificationAppMessage message;
     while(1) {

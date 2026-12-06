@@ -1,7 +1,8 @@
-name: H743 experimental build
+name: H743 probe build gate
 on:
   push:
     branches: [h743-headless]
+  pull_request:
   workflow_dispatch:
 permissions:
   contents: read
@@ -26,7 +27,7 @@ jobs:
             flags: "-DH743_FURI_SMOKE=OFF -DH743_SD=ON"
           - name: usb-compile-only
             flags: "-DH743_FURI_SMOKE=OFF -DH743_USB=ON -DH743_USB_VID=0x0000 -DH743_USB_PID=0x0000"
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - name: Runner diagnostic
         run: uname -a
@@ -36,9 +37,105 @@ jobs:
       - run: git submodule update --init --recursive lib/FreeRTOS-Kernel lib/mlib lib/heatshrink
       - run: sudo apt-get update && sudo apt-get install -y --no-install-recommends gcc-arm-none-eabi libnewlib-arm-none-eabi ninja-build cmake
       - run: |
-          git clone --depth 1 --branch v1.11.2 https://github.com/STMicroelectronics/STM32CubeH7.git "$RUNNER_TEMP/cube"
-          git -C "$RUNNER_TEMP/cube" submodule update --init --depth 1 Drivers/CMSIS/Device/ST/STM32H7xx Drivers/STM32H7xx_HAL_Driver Middlewares/ST/STM32_USB_Device_Library
+          mkdir -p "$GITHUB_WORKSPACE/build/deps"
+          git clone --depth 1 --branch v1.11.2 https://github.com/STMicroelectronics/STM32CubeH7.git "$GITHUB_WORKSPACE/build/deps/STM32CubeH7"
+          git -C "$GITHUB_WORKSPACE/build/deps/STM32CubeH7" submodule update --init --depth 1 Drivers/CMSIS/Device/ST/STM32H7xx Drivers/STM32H7xx_HAL_Driver Middlewares/ST/STM32_USB_Device_Library
       - name: Configure and compile (USB dummy IDs are compile-only; never flash)
         run: |
-          cmake -S targets/h743/bringup -B build/h743 -G Ninja -DCMAKE_TOOLCHAIN_FILE="$GITHUB_WORKSPACE/targets/h743/bringup/arm-gcc.cmake" -DCUBE_H7="$RUNNER_TEMP/cube" ${{ matrix.flags }}
-          cmake --build build/h743 --verbose
+          cmake -S targets/h743/bringup -B "build/h743-${{ matrix.name }}" -G Ninja -DCMAKE_TOOLCHAIN_FILE="$GITHUB_WORKSPACE/targets/h743/bringup/arm-gcc.cmake" -DCUBE_H7="$GITHUB_WORKSPACE/build/deps/STM32CubeH7" ${{ matrix.flags }}
+          cmake --build "build/h743-${{ matrix.name }}" --verbose
+      - name: Verify linked outputs
+        run: |
+          test -s "build/h743-${{ matrix.name }}/h743_bringup.elf"
+          test -s "build/h743-${{ matrix.name }}/h743_bringup.bin"
+          test -s "build/h743-${{ matrix.name }}/h743_bringup.map"
+      - name: Publish build artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: h743-${{ matrix.name }}
+          path: |
+            build/h743-${{ matrix.name }}/h743_bringup.elf
+            build/h743-${{ matrix.name }}/h743_bringup.bin
+            build/h743-${{ matrix.name }}/h743_bringup.map
+          if-no-files-found: warn
+          retention-days: 7
+
+  fbt-bringup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      FBT_TOOLCHAIN_PATH: ${{ github.workspace }}/build
+      FBT_NO_SYNC: "1"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: false
+      - name: Test ROM DFU command parser
+        run: |
+          mkdir -p build
+          cc -std=c11 -Wall -Wextra -Werror -I targets/h743/usb targets/h743/usb/dfu_command_test.c -o build/h743-dfu-command-test
+          build/h743-dfu-command-test
+      - name: Test H743 virtual input and storage bounds
+        run: |
+          cc -std=c11 -Wall -Wextra -Werror -I targets/h743 -I targets/h743/runtime -I applications/services targets/h743/tests/h743_input_storage_test.c -o build/h743-input-storage-test
+          build/h743-input-storage-test
+      - name: Initialize H743 dependencies
+        run: git submodule update --init --depth 1 lib/FreeRTOS-Kernel lib/mlib lib/heatshrink
+      - name: Fetch STM32CubeH7
+        run: |
+          mkdir -p build/deps
+          git clone --depth 1 --branch v1.11.2 https://github.com/STMicroelectronics/STM32CubeH7.git build/deps/STM32CubeH7
+          git -C build/deps/STM32CubeH7 submodule update --init --depth 1 Drivers/CMSIS/Device/ST/STM32H7xx Drivers/STM32H7xx_HAL_Driver Middlewares/ST/STM32_USB_Device_Library
+      - name: Build FBT bring-up image
+        run: ./fbt TARGET_HW=743 H743_CUBE_DIR=build/deps/STM32CubeH7 f743_bringup
+      - name: Build FBT Furi runtime image
+        run: ./fbt TARGET_HW=743 H743_CUBE_DIR=build/deps/STM32CubeH7 f743_runtime
+      - name: Build FBT headless Canvas image
+        run: ./fbt TARGET_HW=743 H743_CUBE_DIR=build/deps/STM32CubeH7 f743_canvas
+      - name: Build FBT read-only SD image
+        run: ./fbt TARGET_HW=743 H743_CUBE_DIR=build/deps/STM32CubeH7 f743_sd
+      - name: Build FBT USB compile-only image
+        run: ./fbt TARGET_HW=743 H743_CUBE_DIR=build/deps/STM32CubeH7 H743_USB_VID=0x0000 H743_USB_PID=0x0000 f743_usb
+      - name: Verify linker outputs
+        run: |
+          test -s build/f743-firmware-*/h743_bringup.elf
+          test -s build/f743-firmware-*/h743_bringup.map
+          test -s build/f743-firmware-*/h743_runtime.elf
+          test -s build/f743-firmware-*/h743_runtime.map
+          test -s build/f743-firmware-*/h743_canvas.elf
+          test -s build/f743-firmware-*/h743_canvas.map
+          test -s build/f743-firmware-*/h743_sd.elf
+          test -s build/f743-firmware-*/h743_sd.map
+          test -s build/f743-firmware-*/h743_usb.elf
+          test -s build/f743-firmware-*/h743_usb.map
+      - name: Verify runtime memory and fault sections
+        run: |
+          source scripts/toolchain/fbtenv.sh
+          elf=$(printf '%s\n' build/f743-firmware-*/h743_runtime.elf)
+          sections=$(arm-none-eabi-readelf -W -S "$elf")
+          symbols=$(arm-none-eabi-nm -n "$elf")
+          printf '%s\n' "$sections" | grep -Eq '\.noinit[[:space:]]+NOBITS'
+          printf '%s\n' "$sections" | grep -Fq '.furi_heap'
+          printf '%s\n' "$sections" | grep -Fq '.furi_pool'
+          for symbol in h743_fault_record __heap_start__ __heap_end__ __pool_start__ __pool_end__; do
+            printf '%s\n' "$symbols" | grep -Eq " [Bb] $symbol$"
+          done
+      - name: Publish FBT artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: h743-fbt-bringup
+          path: |
+            build/f743-firmware-*/h743_bringup.elf
+            build/f743-firmware-*/h743_bringup.map
+            build/f743-firmware-*/h743_runtime.elf
+            build/f743-firmware-*/h743_runtime.map
+            build/f743-firmware-*/h743_canvas.elf
+            build/f743-firmware-*/h743_canvas.map
+            build/f743-firmware-*/h743_sd.elf
+            build/f743-firmware-*/h743_sd.map
+            build/f743-firmware-*/h743_usb.elf
+            build/f743-firmware-*/h743_usb.map
+          if-no-files-found: warn
+          retention-days: 7

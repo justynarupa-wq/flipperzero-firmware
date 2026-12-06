@@ -1,15 +1,15 @@
 #pragma once
-/* Initial non-destructive single-owner FatFs probe. */
+/* FatFs configuration for the H743 SDMMC-backed Storage service. */
 #define _FFCONF 68300
-#define _FS_READONLY 1
+#define _FS_READONLY 0
 #define _FS_MINIMIZE 0
 #define _USE_STRFUNC 0
 #define _USE_FIND 0
-#define _USE_MKFS 0
+#define _USE_MKFS 1
 #define _USE_FASTSEEK 0
 #define _USE_EXPAND 0
 #define _USE_CHMOD 0
-#define _USE_LABEL 0
+#define _USE_LABEL 1
 #define _USE_FORWARD 0
 #define _CODE_PAGE 850
 #define _USE_LFN 2
@@ -26,7 +26,7 @@
 #define _FS_NOFSINFO 0
 #define _FS_TINY 0
 #define _FS_EXFAT 1
-#define _FS_NORTC 1
+#define _FS_NORTC 0
 #define _NORTC_MON 1
 #define _NORTC_MDAY 1
 #define _NORTC_YEAR 2026

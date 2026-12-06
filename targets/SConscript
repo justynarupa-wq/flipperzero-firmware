@@ -5,17 +5,39 @@ env.Append(
 )
 
 libenv = env.Clone(FW_LIB_NAME="flipper${TARGET_HW}")
-libenv.Append(
-    CPPPATH=[
-        "#/lib/stm32wb_copro/wpan/interface/patterns/ble_thread/tl",
-    ]
-)
+if env.subst("$TARGET_HW") == "743":
+    cube_dir = env.Dir("#").Dir(env.subst("$H743_CUBE_DIR"))
+    libenv.Append(
+        CPPPATH=[
+            cube_dir.Dir("Drivers/CMSIS/Include"),
+            cube_dir.Dir("Drivers/CMSIS/Device/ST/STM32H7xx/Include"),
+        ],
+        CPPDEFINES=["STM32H743xx", "CORE_CM7"],
+    )
+else:
+    libenv.Append(
+        CPPPATH=[
+            "#/lib/stm32wb_copro/wpan/interface/patterns/ble_thread/tl",
+        ]
+    )
 libenv.ApplyLibFlags()
 
+target_sources = env.get("TARGET_CFG").gatherSources()
+if env.subst("$TARGET_HW") == "743":
+    cube_dir = env.Dir("#").Dir(env.subst("$H743_CUBE_DIR"))
+    target_sources.append(
+        cube_dir.File(
+            "Drivers/CMSIS/Device/ST/STM32H7xx/Source/Templates/system_stm32h7xx.c"
+        )
+    )
 
 lib = libenv.StaticLibrary(
     "${FW_LIB_NAME}",
-    env.get("TARGET_CFG").gatherSources(),
+    target_sources,
 )
 libenv.Install("${LIB_DIST_DIR}", lib)
+
+if env.subst("$TARGET_HW") == "743":
+    SConscript("f743/bringup.scons", exports={"env": env, "target_lib": lib})
+
 Return("lib")

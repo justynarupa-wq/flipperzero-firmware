@@ -1,10 +1,9 @@
 /* Single task owns virtual input. No RF, GPIO or privileged actions. */
 #include "virtual_input.h"
+#include "virtual_input_state.h"
 #include <furi.h>
 static FuriPubSub* events;
-static uint32_t sequences[InputKeyMAX];
-static uint32_t next_sequence;
-static uint32_t released[InputKeyMAX];
+static H743VirtualInputState input_state;
 void h743_input_init(void) {
     furi_check(!events);
     events=furi_pubsub_alloc();
@@ -16,26 +15,27 @@ static void emit(InputKey key,InputType type,uint32_t sequence) {
 }
 bool h743_input_submit(InputKey key,InputType type) {
     if(!events || (unsigned)key>=InputKeyMAX || (unsigned)type>=InputTypeMAX) return false;
-    if(type==InputTypePress) {
-        if(sequences[key]) return false;
-        released[key]=0;
-        next_sequence=(next_sequence+1U)&0x3FFFFFFFU;
-        if(!next_sequence) next_sequence=1;
-        sequences[key]=(next_sequence<<2)|INPUT_SEQUENCE_SOURCE_SOFTWARE;
-    } else if(type==InputTypeShort && !sequences[key] && released[key]) {
-        emit(key,type,released[key]); released[key]=0; return true;
-    } else if(!sequences[key]) return false;
-    emit(key,type,sequences[key]);
-    if(type==InputTypeRelease) {released[key]=sequences[key];sequences[key]=0;}
+    uint32_t sequence;
+    if(!h743_virtual_input_state_submit(&input_state,key,type,&sequence)) return false;
+    emit(key,type,sequence);
     return true;
 }
+
+const char* input_get_key_name(InputKey key) {
+    static const char* const names[InputKeyMAX]={"Up","Down","Right","Left","OK","Back"};
+    return (unsigned)key<InputKeyMAX?names[key]:"Unknown";
+}
+
+const char* input_get_type_name(InputType type) {
+    static const char* const names[InputTypeMAX]={"Press","Release","Short","Long","Repeat"};
+    return (unsigned)type<InputTypeMAX?names[type]:"Unknown";
+}
+
 void h743_input_reset(void) {
     if(!events) return;
     for(unsigned i=0;i<InputKeyMAX;i++) {
-        released[i]=0;
-        if(sequences[i]) {
-            emit((InputKey)i,InputTypeRelease,sequences[i]);
-            sequences[i]=0;
-        }
+        uint32_t sequence;
+        if(h743_virtual_input_state_release(&input_state,i,&sequence))
+            emit((InputKey)i,InputTypeRelease,sequence);
     }
 }

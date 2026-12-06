@@ -25,6 +25,12 @@ class HardwareTargetLoader:
     def _getTargetDir(self, target_id):
         return self.all_targets_root_dir.Dir(f"f{target_id}")
 
+    def _getPathNode(self, target_dir, path, is_file):
+        if "$" in path:
+            path = self.env.subst(path)
+            return self.env.File(path) if is_file else self.env.Dir(path)
+        return target_dir.File(path) if is_file else target_dir.Dir(path)
+
     def _loadDescription(self, target_id):
         target_json_file = self._getTargetDir(target_id).File("target.json")
         if not target_json_file.exists():
@@ -44,7 +50,8 @@ class HardwareTargetLoader:
 
         for path_list in ("include_paths", "sdk_header_paths"):
             getattr(self, path_list).extend(
-                target_dir.Dir(p) for p in config.get(path_list, [])
+                self._getPathNode(target_dir, p, False)
+                for p in config.get(path_list, [])
             )
 
         self.excluded_sources.extend(config.get("excluded_sources", []))
@@ -62,7 +69,7 @@ class HardwareTargetLoader:
 
         for attr_name, use_src_node in file_attrs:
             if (val := config.get(attr_name)) and not getattr(self, attr_name):
-                node = target_dir.File(val)
+                node = self._getPathNode(target_dir, val, True)
                 if use_src_node:
                     node = node.srcnode()
                 # print(f"Got node {node}, {node.path} for {attr_name}")

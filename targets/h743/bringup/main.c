@@ -9,6 +9,9 @@
 #include "furi_smoke.h"
 #endif
 #include "expansion_protocol.h"
+#ifdef H743_USB
+#include "rom_dfu.h"
+#endif
 static QueueHandle_t activity;
 static TickType_t deadline;
 void bringup_panic(void) { __disable_irq(); for (;;) { __NOP(); } }
@@ -16,6 +19,24 @@ void vApplicationMallocFailedHook(void) { bringup_panic(); }
 void vApplicationStackOverflowHook(TaskHandle_t task, char *name) {
     (void)task; (void)name; bringup_panic();
 }
+#if (configSUPPORT_STATIC_ALLOCATION == 1)
+static StaticTask_t idle_task_tcb;
+static StackType_t idle_task_stack[configMINIMAL_STACK_SIZE];
+static StaticTask_t timer_task_tcb;
+static StackType_t timer_task_stack[configTIMER_TASK_STACK_DEPTH];
+void vApplicationGetIdleTaskMemory(
+    StaticTask_t** tcb, StackType_t** stack, uint32_t* stack_size) {
+    *tcb = &idle_task_tcb;
+    *stack = idle_task_stack;
+    *stack_size = configMINIMAL_STACK_SIZE;
+}
+void vApplicationGetTimerTaskMemory(
+    StaticTask_t** tcb, StackType_t** stack, uint32_t* stack_size) {
+    *tcb = &timer_task_tcb;
+    *stack = timer_task_stack;
+    *stack_size = configTIMER_TASK_STACK_DEPTH;
+}
+#endif
 
 static void board_init(void) {
     RCC->CR |= RCC_CR_HSION;
@@ -73,6 +94,9 @@ static void led_task(void *arg) {
     }
 }
 int main(void) {
+#ifdef H743_USB
+    h743_rom_dfu_boot_if_requested();
+#endif
     board_init();
     activity=xQueueCreate(1,sizeof(uint8_t)); configASSERT(activity);
     configASSERT(xTaskCreate(bridge_task,"bridge",512,NULL,2,NULL)==pdPASS);
@@ -88,10 +112,12 @@ int main(void) {
     h743_sd_probe_start();
 #endif
 #ifdef H743_USB
+#ifndef H743_FLIPPER_UI
     extern void h743_usb_probe_start(void);
     h743_usb_probe_start();
 #endif
-#ifdef H743_CANVAS
+#endif
+#if defined(H743_CANVAS) && !defined(H743_FLIPPER_UI)
     extern void h743_canvas_probe_start(void);
     h743_canvas_probe_start();
 #elif defined(H743_HEADLESS)

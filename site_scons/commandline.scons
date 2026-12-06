@@ -88,7 +88,39 @@ vars.AddVariables(
         allowed_values=[
             "7",
             "18",
+            "743",
         ],
+    ),
+    PathVariable(
+        "H743_CUBE_DIR",
+        help="STM32CubeH7 root for the experimental f743 target",
+        validator=PathVariable.PathAccept,
+        default="build/deps/STM32CubeH7",
+    ),
+    EnumVariable(
+        "H743_LCD_CONTROLLER",
+        help="LCD controller profile for f743_lcd",
+        default="ILI9341",
+        allowed_values=["ILI9341", "ILI9327"],
+    ),
+    BoolVariable(
+        "H743_LCD_TEST_GRID",
+        help="Display a pixel-coordinate calibration grid on f743_lcd",
+        default=False,
+    ),
+    ("H743_LCD_ACTIVE_X", "LCD active-area X offset in controller GRAM", ""),
+    ("H743_LCD_ACTIVE_Y", "LCD active-area Y offset in controller GRAM", ""),
+    ("H743_LCD_ACTIVE_WIDTH", "LCD active-area width in pixels", ""),
+    ("H743_LCD_ACTIVE_HEIGHT", "LCD active-area height in pixels", ""),
+    (
+        "H743_USB_VID",
+        "Authorized USB vendor ID for the f743 CDC/ROM-DFU service interface",
+        "",
+    ),
+    (
+        "H743_USB_PID",
+        "Authorized USB product ID for the f743 CDC/ROM-DFU service interface",
+        "",
     ),
     (
         "DIST_SUFFIX",

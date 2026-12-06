@@ -1,5 +1,19 @@
 #include "desktop_scene.h"
 
+#ifdef H743_LIMITED_PROFILE
+void (*const desktop_on_enter_handlers[])(void*) = {desktop_scene_main_on_enter};
+bool (*const desktop_on_event_handlers[])(void* context, SceneManagerEvent event) = {
+    desktop_scene_main_on_event,
+};
+void (*const desktop_on_exit_handlers[])(void* context) = {desktop_scene_main_on_exit};
+
+const SceneManagerHandlers desktop_scene_handlers = {
+    .on_enter_handlers = desktop_on_enter_handlers,
+    .on_event_handlers = desktop_on_event_handlers,
+    .on_exit_handlers = desktop_on_exit_handlers,
+    .scene_num = 1,
+};
+#else
 // Generate scene on_enter handlers array
 #define ADD_SCENE(prefix, name, id) prefix##_scene_##name##_on_enter,
 void (*const desktop_on_enter_handlers[])(void*) = {
@@ -28,3 +42,4 @@ const SceneManagerHandlers desktop_scene_handlers = {
     .on_exit_handlers = desktop_on_exit_handlers,
     .scene_num = DesktopSceneNum,
 };
+#endif

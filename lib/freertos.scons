@@ -1,10 +1,16 @@
 Import("env")
 
+port_dir = (
+    "ARM_CM7/r0p1"
+    if env.subst("$TARGET_HW") == "743"
+    else "ARM_CM4F"
+)
+
 env.Append(
     CPPPATH=[
         "#/lib/drivers",
         "#/lib/FreeRTOS-Kernel/include",
-        "#/lib/FreeRTOS-Kernel/portable/GCC/ARM_CM4F",
+        f"#/lib/FreeRTOS-Kernel/portable/GCC/{port_dir}",
         "#/lib/FreeRTOS-glue",
     ],
 )
@@ -15,9 +21,7 @@ libenv.ApplyLibFlags()
 
 
 sources = libenv.Glob("FreeRTOS-Kernel/*.c", source=True)
-sources += [
-    "FreeRTOS-Kernel/portable/GCC/ARM_CM4F/port.c",
-]
+sources += [f"FreeRTOS-Kernel/portable/GCC/{port_dir}/port.c"]
 
 lib = libenv.StaticLibrary("${FW_LIB_NAME}", sources)
 libenv.Install("${LIB_DIST_DIR}", lib)

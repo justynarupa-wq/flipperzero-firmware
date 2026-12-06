@@ -9,6 +9,8 @@
 #define USBD_SELF_POWERED 0U
 #define USBD_DEBUG_LEVEL 0U
 #define USBD_LPM_ENABLED 0U
+#define USBD_CLASS_BOS_ENABLED 0U
+#define USBD_USER_REGISTER_CALLBACK 0U
 #define USBD_malloc h743_usbd_alloc
 #define USBD_free h743_usbd_free
 void* h743_usbd_alloc(size_t n);

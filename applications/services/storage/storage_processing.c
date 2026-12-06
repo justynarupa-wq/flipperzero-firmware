@@ -431,6 +431,10 @@ static bool
 #include "storages/storage_ext.h"
 
 static FS_Error storage_process_sd_format(Storage* app) {
+#ifdef H743_LIMITED_PROFILE
+    UNUSED(app);
+    return FSE_NOT_READY;
+#else
     FS_Error ret = FSE_OK;
 
     if(storage_data_status(&app->storage[ST_EXT]) == StorageStatusNotReady) {
@@ -441,9 +445,14 @@ static FS_Error storage_process_sd_format(Storage* app) {
     }
 
     return ret;
+#endif
 }
 
 static FS_Error storage_process_sd_unmount(Storage* app) {
+#ifdef H743_LIMITED_PROFILE
+    UNUSED(app);
+    return FSE_NOT_READY;
+#else
     FS_Error ret = FSE_OK;
 
     do {
@@ -463,9 +472,14 @@ static FS_Error storage_process_sd_unmount(Storage* app) {
     } while(false);
 
     return ret;
+#endif
 }
 
 static FS_Error storage_process_sd_mount(Storage* app) {
+#ifdef H743_LIMITED_PROFILE
+    UNUSED(app);
+    return FSE_NOT_READY;
+#else
     FS_Error ret = FSE_OK;
 
     do {
@@ -480,9 +494,15 @@ static FS_Error storage_process_sd_mount(Storage* app) {
     } while(false);
 
     return ret;
+#endif
 }
 
 static FS_Error storage_process_sd_info(Storage* app, SDInfo* info) {
+#ifdef H743_LIMITED_PROFILE
+    UNUSED(app);
+    UNUSED(info);
+    return FSE_NOT_READY;
+#else
     FS_Error ret = FSE_OK;
 
     if(storage_data_status(&app->storage[ST_EXT]) == StorageStatusNotReady) {
@@ -492,6 +512,7 @@ static FS_Error storage_process_sd_info(Storage* app, SDInfo* info) {
     }
 
     return ret;
+#endif
 }
 
 static FS_Error storage_process_sd_status(Storage* app) {

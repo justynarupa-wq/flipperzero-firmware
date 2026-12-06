@@ -133,7 +133,11 @@ static void dolphin_clear_limits_timer_callback(void* context) {
 }
 
 static Dolphin* dolphin_alloc(void) {
+#ifdef H743_LIMITED_PROFILE
+    Dolphin* dolphin = calloc(1, sizeof(Dolphin));
+#else
     Dolphin* dolphin = malloc(sizeof(Dolphin));
+#endif
 
     dolphin->state = dolphin_state_alloc();
     dolphin->pubsub = furi_pubsub_alloc();
@@ -190,6 +194,10 @@ static void dolphin_update_clear_limits_timer_period(void* context) {
     furi_assert(context);
     Dolphin* dolphin = context;
 
+#ifdef H743_LIMITED_PROFILE
+    furi_event_loop_timer_start(dolphin->clear_limits_timer, CLEAR_LIMITS_PERIOD_TICKS);
+    FURI_LOG_D(TAG, "Daily limits reset in %lu ms", CLEAR_LIMITS_PERIOD_TICKS);
+#else
     uint32_t time_to_clear_limits =
         furi_event_loop_timer_get_remaining_time(dolphin->clear_limits_timer);
 
@@ -210,6 +218,7 @@ static void dolphin_update_clear_limits_timer_period(void* context) {
     }
 
     FURI_LOG_D(TAG, "Daily limits reset in %lu ms", time_to_clear_limits);
+#endif
 }
 
 static void dolphin_process_event(FuriEventLoopObject* object, void* context) {

@@ -48,9 +48,13 @@ typedef struct {
 } LoaderMenuApp;
 
 static void loader_menu_start(const char* name) {
+#ifdef H743_LIMITED_PROFILE
+    UNUSED(name);
+#else
     Loader* loader = furi_record_open(RECORD_LOADER);
     loader_start_with_gui_error(loader, name, NULL);
     furi_record_close(RECORD_LOADER);
+#endif
 }
 
 static void loader_menu_apps_callback(void* context, uint32_t index) {
@@ -65,15 +69,22 @@ static void loader_menu_external_apps_callback(void* context, uint32_t index) {
     loader_menu_start(path);
 }
 
+#ifndef H743_LIMITED_PROFILE
 static void loader_menu_applications_callback(void* context, uint32_t index) {
     UNUSED(index);
     UNUSED(context);
     const char* name = LOADER_APPLICATIONS_NAME;
     loader_menu_start(name);
 }
+#endif
 
 static void
     loader_menu_settings_menu_callback(void* context, InputType input_type, uint32_t index) {
+#ifdef H743_LIMITED_PROFILE
+    UNUSED(context);
+    UNUSED(input_type);
+    UNUSED(index);
+#else
     UNUSED(context);
     if(input_type == InputTypeShort) {
         const char* name = FLIPPER_SETTINGS_APPS[index].name;
@@ -82,13 +93,16 @@ static void
         const char* name = FLIPPER_SETTINGS_APPS[index].name;
         archive_favorites_handle_setting_pin_unpin(name, NULL);
     }
+#endif
 }
 
+#ifndef H743_LIMITED_PROFILE
 static void loader_menu_switch_to_settings(void* context, uint32_t index) {
     UNUSED(index);
     LoaderMenuApp* app = context;
     view_dispatcher_switch_to_view(app->view_dispatcher, LoaderMenuViewSettings);
 }
+#endif
 
 static uint32_t loader_menu_switch_to_primary(void* context) {
     UNUSED(context);
@@ -122,6 +136,7 @@ static void loader_menu_build_menu(LoaderMenuApp* app, LoaderMenu* menu) {
             loader_menu_apps_callback,
             (void*)menu);
     }
+#ifndef H743_LIMITED_PROFILE
     menu_add_item(
         app->primary_menu, "Settings", &A_Settings_14, i++, loader_menu_switch_to_settings, app);
     menu_add_item(
@@ -131,6 +146,7 @@ static void loader_menu_build_menu(LoaderMenuApp* app, LoaderMenu* menu) {
         i++,
         loader_menu_applications_callback,
         (void*)menu);
+#endif
 }
 
 static void loader_menu_build_submenu(LoaderMenuApp* app, LoaderMenu* loader_menu) {

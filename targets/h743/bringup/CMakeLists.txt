@@ -38,7 +38,7 @@ elseif(H743_FURI_SMOKE)
     "${ROOT}/furi/core/event_flag.c" "${ROOT}/furi/core/record.c"
     "${ROOT}/furi/core/critical.c")
   target_include_directories(h743_bringup.elf PRIVATE "${ROOT}/furi" "${ROOT}/lib" "${ROOT}/lib/mlib")
-  target_compile_options(h743_bringup.elf PRIVATE -include stdlib.h -include assert.h)
+  target_compile_options(h743_bringup.elf PRIVATE "SHELL:-include stdlib.h" "SHELL:-include assert.h")
   target_compile_definitions(h743_bringup.elf PRIVATE H743_FURI_SMOKE=1)
 endif()
 if(H743_HEADLESS)
@@ -51,12 +51,20 @@ if(H743_SD OR H743_USB)
   include("${ROOT}/targets/h743/peripherals/peripherals.cmake")
 endif()
 if(H743_USB)
-  if(NOT H743_USB_VID MATCHES "^0[xX][0-9a-fA-F]+$" OR NOT H743_USB_PID MATCHES "^0[xX][0-9a-fA-F]+$")
-    message(FATAL_ERROR "Supply authorized H743_USB_VID and H743_USB_PID in hexadecimal")
+  if(NOT H743_USB_VID MATCHES "^0[xX][0-9a-fA-F][0-9a-fA-F]?[0-9a-fA-F]?[0-9a-fA-F]?$" OR
+     NOT H743_USB_PID MATCHES "^0[xX][0-9a-fA-F][0-9a-fA-F]?[0-9a-fA-F]?[0-9a-fA-F]?$")
+    message(FATAL_ERROR "Supply 16-bit H743_USB_VID and H743_USB_PID values in hexadecimal")
   endif()
   target_compile_definitions(h743_bringup.elf PRIVATE H743_USB_VID=${H743_USB_VID} H743_USB_PID=${H743_USB_PID})
 endif()
 target_compile_definitions(h743_bringup.elf PRIVATE STM32H743xx CORE_CM7)
 target_compile_options(h743_bringup.elf PRIVATE -mcpu=cortex-m7 -mthumb -mfpu=fpv5-d16 -mfloat-abi=hard -ffunction-sections -fdata-sections -Wall -Wextra -Og -g3)
 target_link_options(h743_bringup.elf PRIVATE -mcpu=cortex-m7 -mthumb -mfpu=fpv5-d16 -mfloat-abi=hard --specs=nano.specs --specs=nosys.specs "-T${CMAKE_CURRENT_SOURCE_DIR}/flash.ld" -Wl,--gc-sections,-Map=h743_bringup.map)
-add_custom_command(TARGET h743_bringup.elf POST_BUILD COMMAND arm-none-eabi-objcopy -O binary $<TARGET_FILE:h743_bringup.elf> h743_bringup.bin)
+get_filename_component(ARM_GCC_BIN_DIR "${CMAKE_C_COMPILER}" DIRECTORY)
+find_program(ARM_NONE_EABI_OBJCOPY
+  NAMES arm-none-eabi-objcopy arm-none-eabi-objcopy.exe
+  HINTS "${ARM_GCC_BIN_DIR}"
+  REQUIRED)
+add_custom_command(TARGET h743_bringup.elf POST_BUILD
+  COMMAND "${ARM_NONE_EABI_OBJCOPY}" -O binary "$<TARGET_FILE:h743_bringup.elf>" "${CMAKE_CURRENT_BINARY_DIR}/h743_bringup.bin"
+  VERBATIM)

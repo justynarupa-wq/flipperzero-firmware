@@ -3,6 +3,10 @@
 
 #define TAG "GuiSrv"
 
+#ifdef H743_LIMITED_PROFILE
+volatile uint32_t h743_gui_input_result;
+#endif
+
 ViewPort* gui_view_port_find_enabled(ViewPortArray_t array) {
     // Iterating backward
     ViewPortArray_it_t it;
@@ -45,6 +49,14 @@ void gui_update(Gui* gui) {
 void gui_input_events_callback(const void* value, void* ctx) {
     furi_assert(value);
     furi_assert(ctx);
+
+#ifdef H743_LIMITED_PROFILE
+    const InputEvent* event = value;
+    if(event->sequence_source == INPUT_SEQUENCE_SOURCE_SOFTWARE &&
+       event->type == InputTypePress) {
+        h743_gui_input_result = 0x47554949U;
+    }
+#endif
 
     Gui* gui = ctx;
 

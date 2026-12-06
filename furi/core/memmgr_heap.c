@@ -40,8 +40,18 @@
 #include <stdlib.h>
 #include <string.h>
 #include <stdio.h>
+#include <stdint.h>
+#if defined(FURI_TARGET_H743)
+#include <memory_symbols.h>
+#define FURI_HEAP_START_ADDRESS ((uintptr_t)&__heap_start__)
+#define FURI_HEAP_END_ADDRESS ((uintptr_t)&__heap_end__)
+#else
 #include <stm32wbxx.h>
 #include <stm32wb55_linker.h>
+#define FURI_HEAP_START_ADDRESS ((uintptr_t)SRAM_BASE)
+#define FURI_HEAP_END_ADDRESS (FURI_HEAP_START_ADDRESS + 1024U * 256U)
+#endif
+#define FURI_HEAP_SIZE (FURI_HEAP_END_ADDRESS - FURI_HEAP_START_ADDRESS)
 #include <core/log.h>
 #include <core/common_defines.h>
 
@@ -163,6 +173,15 @@ static void prvHeapInit(void) PRIVILEGED_FUNCTION;
  * block must by correctly byte aligned. */
 static const size_t xHeapStructSize = (sizeof(BlockLink_t) + ((size_t)(portBYTE_ALIGNMENT - 1))) &
                                       ~((size_t)portBYTE_ALIGNMENT_MASK);
+
+size_t memmgr_heap_get_allocated_block_size(const void* ptr) {
+    configASSERT(ptr != NULL);
+    const BlockLink_t* block = (const BlockLink_t*)((const uint8_t*)ptr - xHeapStructSize);
+    heapVALIDATE_BLOCK_POINTER(block);
+    configASSERT(heapBLOCK_IS_ALLOCATED(block) != 0);
+    configASSERT(block->pxNextFreeBlock == heapPROTECT_BLOCK_POINTER(NULL));
+    return (block->xBlockSize & ~heapBLOCK_ALLOCATED_BITMASK) - xHeapStructSize;
+}
 
 /* Create a couple of list links to mark the start and end of the list. */
 PRIVILEGED_DATA static BlockLink_t xStart;
@@ -507,10 +526,10 @@ void vPortFree(void* pv) {
 
                 vTaskSuspendAll();
                 {
-                    furi_assert((size_t)pv >= SRAM_BASE);
-                    furi_assert((size_t)pv < SRAM_BASE + 1024 * 256);
+                    furi_assert((uintptr_t)pv >= FURI_HEAP_START_ADDRESS);
+                    furi_assert((uintptr_t)pv < FURI_HEAP_END_ADDRESS);
                     furi_assert(pxLink->xBlockSize >= xHeapStructSize);
-                    furi_assert((pxLink->xBlockSize - xHeapStructSize) < 1024 * 256);
+                    furi_assert((pxLink->xBlockSize - xHeapStructSize) < FURI_HEAP_SIZE);
 
                     /* Add this block to the list of free blocks. */
                     xFreeBytesRemaining += pxLink->xBlockSize;

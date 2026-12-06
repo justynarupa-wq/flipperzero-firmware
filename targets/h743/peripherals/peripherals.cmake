@@ -2,6 +2,7 @@ set(HAL "${CUBE_H7}/Drivers/STM32H7xx_HAL_Driver")
 set(PER "${ROOT}/targets/h743/peripherals")
 target_include_directories(h743_bringup.elf PRIVATE "${PER}" "${HAL}/Inc")
 target_sources(h743_bringup.elf PRIVATE "${PER}/hal_time.c"
+  "${HAL}/Src/stm32h7xx_hal_flash.c" "${HAL}/Src/stm32h7xx_hal_flash_ex.c"
   "${HAL}/Src/stm32h7xx_hal.c" "${HAL}/Src/stm32h7xx_hal_rcc.c"
   "${HAL}/Src/stm32h7xx_hal_rcc_ex.c" "${HAL}/Src/stm32h7xx_hal_gpio.c"
   "${HAL}/Src/stm32h7xx_hal_cortex.c" "${HAL}/Src/stm32h7xx_hal_pwr.c"
@@ -16,6 +17,7 @@ endif()
 if(H743_USB)
   set(USB "${CUBE_H7}/Middlewares/ST/STM32_USB_Device_Library")
   target_sources(h743_bringup.elf PRIVATE "${ROOT}/targets/h743/usb/cdc_probe.c"
+    "${ROOT}/targets/h743/usb/rom_dfu.c"
     "${HAL}/Src/stm32h7xx_hal_pcd.c" "${HAL}/Src/stm32h7xx_hal_pcd_ex.c"
     "${HAL}/Src/stm32h7xx_ll_usb.c"
     "${USB}/Core/Src/usbd_core.c" "${USB}/Core/Src/usbd_ctlreq.c"

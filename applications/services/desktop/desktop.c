@@ -14,6 +14,11 @@
 
 #define TAG "Desktop"
 
+#ifdef H743_LIMITED_PROFILE
+volatile uint32_t h743_desktop_input_result;
+volatile uint32_t h743_desktop_stage;
+#endif
+
 static void desktop_auto_lock_arm(Desktop*);
 static void desktop_auto_lock_inhibit(Desktop*);
 static void desktop_start_auto_lock_timer(Desktop*);
@@ -32,6 +37,7 @@ static void desktop_loader_callback(const void* message, void* context) {
     }
 }
 
+#ifndef H743_LIMITED_PROFILE
 static void desktop_storage_callback(const void* message, void* context) {
     furi_assert(context);
     Desktop* desktop = context;
@@ -41,6 +47,7 @@ static void desktop_storage_callback(const void* message, void* context) {
         view_dispatcher_send_custom_event(desktop->view_dispatcher, DesktopGlobalReloadSettings);
     }
 }
+#endif
 
 static void desktop_lock_icon_draw_callback(Canvas* canvas, void* context) {
     UNUSED(context);
@@ -57,6 +64,9 @@ static void desktop_dummy_mode_icon_draw_callback(Canvas* canvas, void* context)
 static void desktop_clock_update(Desktop* desktop) {
     furi_assert(desktop);
 
+#ifdef H743_LIMITED_PROFILE
+    UNUSED(desktop);
+#else
     DateTime curr_dt;
     furi_hal_rtc_get_datetime(&curr_dt);
     bool time_format_12 = locale_get_time_format() == LocaleTimeFormat12h;
@@ -68,6 +78,7 @@ static void desktop_clock_update(Desktop* desktop) {
         desktop->clock.minute = curr_dt.minute;
         view_port_update(desktop->clock_viewport);
     }
+#endif
 }
 
 static void desktop_clock_reconfigure(Desktop* desktop) {
@@ -143,11 +154,14 @@ static bool desktop_custom_event_callback(void* context, uint32_t event) {
         }
 
     } else if(event == DesktopGlobalSaveSettings) {
+#ifndef H743_LIMITED_PROFILE
         desktop_settings_save(&desktop->settings);
+#endif
         desktop_apply_settings(desktop);
-
     } else if(event == DesktopGlobalReloadSettings) {
+#ifndef H743_LIMITED_PROFILE
         desktop_settings_load(&desktop->settings);
+#endif
         desktop_apply_settings(desktop);
 
     } else {
@@ -174,6 +188,9 @@ static void desktop_input_event_callback(const void* value, void* context) {
     furi_assert(context);
     const InputEvent* event = value;
     Desktop* desktop = context;
+#ifdef H743_LIMITED_PROFILE
+    if(event->type == InputTypePress) h743_desktop_input_result = 0x48494E50U;
+#endif
     if(event->type == InputTypePress) {
         desktop_start_auto_lock_timer(desktop);
     }
@@ -241,6 +258,12 @@ static void desktop_apply_settings(Desktop* desktop) {
 }
 
 static void desktop_init_settings(Desktop* desktop) {
+#ifdef H743_LIMITED_PROFILE
+    desktop->settings.auto_lock_delay_ms = 30000;
+    desktop->settings.dummy_mode = false;
+    desktop->settings.display_clock = false;
+    desktop_apply_settings(desktop);
+#else
     furi_pubsub_subscribe(storage_get_pubsub(desktop->storage), desktop_storage_callback, desktop);
 
     if(storage_sd_status(desktop->storage) != FSE_OK) {
@@ -250,17 +273,34 @@ static void desktop_init_settings(Desktop* desktop) {
 
     desktop_settings_load(&desktop->settings);
     desktop_apply_settings(desktop);
+#endif
 }
 
 static Desktop* desktop_alloc(void) {
+#ifdef H743_LIMITED_PROFILE
+    h743_desktop_stage = 0x44530001U;
+#endif
+#ifdef H743_LIMITED_PROFILE
+    Desktop* desktop = calloc(1, sizeof(Desktop));
+#else
     Desktop* desktop = malloc(sizeof(Desktop));
+#endif
 
+#ifdef H743_LIMITED_PROFILE
+    h743_desktop_stage = 0x44530002U;
+#endif
     desktop->animation_semaphore = furi_semaphore_alloc(1, 0);
     desktop->animation_manager = animation_manager_alloc();
+#ifdef H743_LIMITED_PROFILE
+    h743_desktop_stage = 0x44530003U;
+#endif
     desktop->gui = furi_record_open(RECORD_GUI);
     desktop->scene_thread = furi_thread_alloc();
     desktop->view_dispatcher = view_dispatcher_alloc();
     desktop->scene_manager = scene_manager_alloc(&desktop_scene_handlers, desktop);
+#ifdef H743_LIMITED_PROFILE
+    h743_desktop_stage = 0x44530004U;
+#endif
 
     view_dispatcher_attach_to_gui(
         desktop->view_dispatcher, desktop->gui, ViewDispatcherTypeDesktop);
@@ -324,6 +364,9 @@ static Desktop* desktop_alloc(void) {
         desktop->view_dispatcher,
         DesktopViewIdSlideshow,
         desktop_view_slideshow_get_view(desktop->slideshow_view));
+#ifdef H743_LIMITED_PROFILE
+    h743_desktop_stage = 0x44530005U;
+#endif
 
     // Lock icon
     desktop->lock_icon_viewport = view_port_alloc();
@@ -378,7 +421,13 @@ static Desktop* desktop_alloc(void) {
 
     desktop->app_running = loader_is_locked(desktop->loader);
 
+#ifdef H743_LIMITED_PROFILE
+    h743_desktop_stage = 0x44530006U;
+#endif
     furi_record_create(RECORD_DESKTOP, desktop);
+#ifdef H743_LIMITED_PROFILE
+    h743_desktop_stage = 0x44530007U;
+#endif
 
     return desktop;
 }
@@ -388,6 +437,9 @@ static Desktop* desktop_alloc(void) {
  */
 
 void desktop_lock(Desktop* desktop) {
+#ifdef H743_LIMITED_PROFILE
+    UNUSED(desktop);
+#else
     furi_assert(!desktop->locked);
 
     furi_hal_rtc_set_flag(FuriHalRtcFlagLock);
@@ -407,9 +459,13 @@ void desktop_lock(Desktop* desktop) {
     furi_pubsub_publish(desktop->status_pubsub, &status);
 
     desktop->locked = true;
+#endif
 }
 
 void desktop_unlock(Desktop* desktop) {
+#ifdef H743_LIMITED_PROFILE
+    UNUSED(desktop);
+#else
     furi_assert(desktop->locked);
 
     view_port_enabled_set(desktop->lock_icon_viewport, false);
@@ -432,9 +488,13 @@ void desktop_unlock(Desktop* desktop) {
     furi_pubsub_publish(desktop->status_pubsub, &status);
 
     desktop->locked = false;
+#endif
 }
 
 void desktop_set_dummy_mode_state(Desktop* desktop, bool enabled) {
+#ifdef H743_LIMITED_PROFILE
+    enabled = true;
+#endif
     desktop->in_transition = true;
 
     view_port_enabled_set(desktop->dummy_mode_icon_viewport, enabled);
@@ -444,7 +504,9 @@ void desktop_set_dummy_mode_state(Desktop* desktop, bool enabled) {
 
     desktop->in_transition = false;
 
+#ifndef H743_LIMITED_PROFILE
     desktop_settings_save(&desktop->settings);
+#endif
 }
 
 void desktop_set_stealth_mode_state(Desktop* desktop, bool enabled) {
@@ -467,12 +529,18 @@ void desktop_set_stealth_mode_state(Desktop* desktop, bool enabled) {
 
 bool desktop_api_is_locked(Desktop* instance) {
     furi_assert(instance);
+#ifdef H743_LIMITED_PROFILE
+    return false;
+#else
     return furi_hal_rtc_is_flag_set(FuriHalRtcFlagLock);
+#endif
 }
 
 void desktop_api_unlock(Desktop* instance) {
     furi_assert(instance);
+#ifndef H743_LIMITED_PROFILE
     view_dispatcher_send_custom_event(instance->view_dispatcher, DesktopGlobalApiUnlock);
+#endif
 }
 
 FuriPubSub* desktop_api_get_status_pubsub(Desktop* instance) {
@@ -507,6 +575,10 @@ void desktop_api_set_settings(Desktop* instance, const DesktopSettings* settings
 int32_t desktop_srv(void* p) {
     UNUSED(p);
 
+#ifdef H743_LIMITED_PROFILE
+    h743_desktop_stage = 0x44530008U;
+#endif
+
     if(furi_hal_rtc_get_boot_mode() != FuriHalRtcBootModeNormal) {
         FURI_LOG_W(TAG, "Skipping start in special boot mode");
 
@@ -515,11 +587,23 @@ int32_t desktop_srv(void* p) {
     }
 
     Desktop* desktop = desktop_alloc();
+#ifdef H743_LIMITED_PROFILE
+    h743_desktop_stage = 0x44530009U;
+#endif
 
     desktop_init_settings(desktop);
+#ifdef H743_LIMITED_PROFILE
+    h743_desktop_stage = 0x4453000AU;
+#endif
 
     scene_manager_next_scene(desktop->scene_manager, DesktopSceneMain);
+#ifdef H743_LIMITED_PROFILE
+    h743_desktop_stage = 0x4453000BU;
+#endif
 
+#ifdef H743_LIMITED_PROFILE
+    FURI_LOG_W(TAG, "H743 limited profile: desktop locking is unavailable");
+#else
     if(desktop_pin_code_is_set()) {
         desktop_lock(desktop);
     } else {
@@ -527,7 +611,9 @@ int32_t desktop_srv(void* p) {
         cli_vcp_enable(cli_vcp);
         furi_record_close(RECORD_CLI_VCP);
     }
+#endif
 
+#ifndef H743_LIMITED_PROFILE
     if(storage_file_exists(desktop->storage, SLIDESHOW_FS_PATH)) {
         scene_manager_next_scene(desktop->scene_manager, DesktopSceneSlideshow);
     }
@@ -535,11 +621,13 @@ int32_t desktop_srv(void* p) {
     if(!furi_hal_version_do_i_belong_here()) {
         scene_manager_next_scene(desktop->scene_manager, DesktopSceneHwMismatch);
     }
+#endif
 
     if(furi_hal_rtc_get_fault_data()) {
         scene_manager_next_scene(desktop->scene_manager, DesktopSceneFault);
     }
 
+#ifndef H743_LIMITED_PROFILE
     uint8_t keys_total, keys_valid;
     if(!furi_hal_crypto_enclave_verify(&keys_total, &keys_valid)) {
         FURI_LOG_E(
@@ -550,6 +638,7 @@ int32_t desktop_srv(void* p) {
 
         scene_manager_next_scene(desktop->scene_manager, DesktopSceneSecureEnclave);
     }
+#endif
 
     // Special case: autostart application is already running
     if(desktop->app_running && animation_manager_is_animation_loaded(desktop->animation_manager)) {

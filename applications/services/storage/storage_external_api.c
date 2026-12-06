@@ -1,5 +1,6 @@
 #include <core/log.h>
 #include <core/record.h>
+#include <stdint.h>
 #include <strings.h>
 #include "storage.h"
 #include "storage_i.h" // IWYU pragma: keep
@@ -13,6 +14,12 @@
 #define FILE_BUFFER_SIZE 512
 
 #define TAG "StorageApi"
+
+#ifdef H743_LIMITED_PROFILE
+#define STORAGE_DEBUG_ADDRESS(pointer) ((void*)(uintptr_t)(pointer))
+#else
+#define STORAGE_DEBUG_ADDRESS(pointer) ((void*)((uint32_t)(pointer)-SRAM_BASE))
+#endif
 
 #define S_API_PROLOGUE FuriApiLock lock = api_lock_alloc_locked();
 
@@ -118,8 +125,8 @@ bool storage_file_open(
     FURI_LOG_T(
         TAG,
         "File %p - %p open (%s)",
-        (void*)((uint32_t)file - SRAM_BASE),
-        (void*)(file->file_id - SRAM_BASE),
+        STORAGE_DEBUG_ADDRESS(file),
+        STORAGE_DEBUG_ADDRESS(file->file_id),
         path);
 
     return result;
@@ -136,8 +143,8 @@ bool storage_file_close(File* file) {
     FURI_LOG_T(
         TAG,
         "File %p - %p closed",
-        (void*)((uint32_t)file - SRAM_BASE),
-        (void*)(file->file_id - SRAM_BASE));
+        STORAGE_DEBUG_ADDRESS(file),
+        STORAGE_DEBUG_ADDRESS(file->file_id));
     file->type = FileTypeClosed;
 
     return S_RETURN_BOOL;
@@ -363,8 +370,8 @@ bool storage_dir_open(File* file, const char* path) {
     FURI_LOG_T(
         TAG,
         "Dir %p - %p open (%s)",
-        (void*)((uint32_t)file - SRAM_BASE),
-        (void*)(file->file_id - SRAM_BASE),
+        STORAGE_DEBUG_ADDRESS(file),
+        STORAGE_DEBUG_ADDRESS(file->file_id),
         path);
 
     return result;
@@ -380,8 +387,8 @@ bool storage_dir_close(File* file) {
     FURI_LOG_T(
         TAG,
         "Dir %p - %p closed",
-        (void*)((uint32_t)file - SRAM_BASE),
-        (void*)(file->file_id - SRAM_BASE));
+        STORAGE_DEBUG_ADDRESS(file),
+        STORAGE_DEBUG_ADDRESS(file->file_id));
 
     file->type = FileTypeClosed;
 
@@ -987,7 +994,7 @@ File* storage_file_alloc(Storage* storage) {
     file->type = FileTypeClosed;
     file->storage = storage;
 
-    FURI_LOG_T(TAG, "File/Dir %p alloc", (void*)((uint32_t)file - SRAM_BASE));
+    FURI_LOG_T(TAG, "File/Dir %p alloc", STORAGE_DEBUG_ADDRESS(file));
 
     return file;
 }
@@ -1013,7 +1020,7 @@ void storage_file_free(File* file) {
         }
     }
 
-    FURI_LOG_T(TAG, "File/Dir %p free", (void*)((uint32_t)file - SRAM_BASE));
+    FURI_LOG_T(TAG, "File/Dir %p free", STORAGE_DEBUG_ADDRESS(file));
     free(file);
 }
 

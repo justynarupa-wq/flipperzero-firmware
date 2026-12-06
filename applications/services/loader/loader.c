@@ -322,12 +322,14 @@ static void loader_menu_closed_callback(void* context) {
     furi_message_queue_put(loader->queue, &message, FuriWaitForever);
 }
 
+#ifndef H743_LIMITED_PROFILE
 static void loader_applications_closed_callback(void* context) {
     Loader* loader = context;
     LoaderMessage message;
     message.type = LoaderMessageTypeApplicationsClosed;
     furi_message_queue_put(loader->queue, &message, FuriWaitForever);
 }
+#endif
 
 static void
     loader_thread_state_callback(FuriThread* thread, FuriThreadState thread_state, void* context) {
@@ -346,7 +348,11 @@ static void
 // implementation
 
 static Loader* loader_alloc(void) {
+#ifdef H743_LIMITED_PROFILE
+    Loader* loader = calloc(1, sizeof(Loader));
+#else
     Loader* loader = malloc(sizeof(Loader));
+#endif
     loader->pubsub = furi_pubsub_alloc();
     loader->queue = furi_message_queue_alloc(1, sizeof(LoaderMessage));
     loader->gui = furi_record_open(RECORD_GUI);
@@ -466,6 +472,7 @@ static LoaderStatus loader_make_success_status(FuriString* error_message) {
     return LoaderStatusOk;
 }
 
+#ifndef H743_LIMITED_PROFILE
 static LoaderStatusError
     loader_status_error_from_preload_status(FlipperApplicationPreloadStatus status) {
     switch(status) {
@@ -567,6 +574,7 @@ static LoaderMessageLoaderStatusResult loader_start_external_app(
 
     return result;
 }
+#endif
 
 // process messages
 
@@ -583,18 +591,24 @@ static void loader_do_menu_closed(Loader* loader) {
     }
 }
 
+#ifndef H743_LIMITED_PROFILE
 static void loader_do_applications_show(Loader* loader) {
     if(!loader->loader_applications) {
         loader->loader_applications =
             loader_applications_alloc(loader_applications_closed_callback, loader);
     }
 }
+#endif
 
 static void loader_do_applications_closed(Loader* loader) {
+#ifdef H743_LIMITED_PROFILE
+    UNUSED(loader);
+#else
     if(loader->loader_applications) {
         loader_applications_free(loader->loader_applications);
         loader->loader_applications = NULL;
     }
+#endif
 }
 
 static bool loader_do_is_locked(Loader* loader) {
@@ -645,6 +659,13 @@ static LoaderMessageLoaderStatusResult loader_do_start_by_name(
             }
         }
 
+#ifdef H743_LIMITED_PROFILE
+        status.value = loader_make_status_error(
+            LoaderStatusErrorUnknownApp,
+            error_message,
+            "Application launching is unavailable in the H743 limited profile");
+        status.error = LoaderStatusErrorUnknown;
+#else
         // check Applications
         if(strcmp(name, LOADER_APPLICATIONS_NAME) == 0) {
             loader_do_applications_show(loader);
@@ -673,6 +694,7 @@ static LoaderMessageLoaderStatusResult loader_do_start_by_name(
 
         status.value = loader_make_status_error(
             LoaderStatusErrorUnknownApp, error_message, "Application \"%s\" not found", name);
+#endif
     } while(false);
 
     if(status.value == LoaderStatusOk) {
@@ -749,6 +771,10 @@ static bool loader_do_deferred_launch(Loader* loader, LoaderDeferredLaunchRecord
 }
 
 static void loader_do_app_closed(Loader* loader) {
+#ifdef H743_LIMITED_PROFILE
+    UNUSED(loader);
+    furi_check(false);
+#else
     furi_assert(loader->app.thread);
 
     furi_thread_join(loader->app.thread);
@@ -781,6 +807,7 @@ static void loader_do_app_closed(Loader* loader) {
     furi_pubsub_publish(loader->pubsub, &event);
 
     loader_do_next_deferred_launch_if_available(loader);
+#endif
 }
 
 static bool loader_is_application_running(Loader* loader) {

@@ -6,9 +6,18 @@
 #include "virtual_input.h"
 #include <furi.h>
 static unsigned input_count;
+static uint32_t input_sequence;
+static const InputType expected_input_types[]={InputTypePress,InputTypeShort,InputTypeRelease};
 static void input_received(const void* message,void* context) {
-    (void)context; const InputEvent* e=message;
-    configASSERT(e->key==InputKeyOk); input_count++;
+    (void)context;
+    const InputEvent* e=message;
+    configASSERT(input_count<sizeof(expected_input_types)/sizeof(expected_input_types[0]));
+    configASSERT(e->key==InputKeyOk);
+    configASSERT(e->sequence_source==INPUT_SEQUENCE_SOURCE_SOFTWARE);
+    configASSERT(e->type==expected_input_types[input_count]);
+    if(input_count==0U) input_sequence=e->sequence;
+    else configASSERT(e->sequence==input_sequence);
+    input_count++;
 }
 volatile uint32_t h743_canvas_result;
 uint8_t h743_canvas_frame[1024];
@@ -24,9 +33,14 @@ static void probe(void* arg) {
     h743_input_init();
     FuriPubSub* input=furi_record_open(RECORD_INPUT_EVENTS);
     FuriPubSubSubscription* sub=furi_pubsub_subscribe(input,input_received,NULL);
+    configASSERT(!h743_input_submit(InputKeyOk,InputTypeRelease));
     configASSERT(h743_input_submit(InputKeyOk,InputTypePress));
-    configASSERT(h743_input_submit(InputKeyOk,InputTypeRelease));
+    configASSERT(!h743_input_submit(InputKeyOk,InputTypePress));
     configASSERT(h743_input_submit(InputKeyOk,InputTypeShort));
+    configASSERT(h743_input_submit(InputKeyOk,InputTypeRelease));
+    configASSERT(!h743_input_submit(InputKeyOk,InputTypeShort));
+    configASSERT(!h743_input_submit(InputKeyMAX,InputTypePress));
+    configASSERT(!h743_input_submit(InputKeyOk,InputTypeMAX));
     configASSERT(input_count==3);
     furi_pubsub_unsubscribe(input,sub);
     furi_record_close(RECORD_INPUT_EVENTS);

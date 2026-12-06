@@ -29,8 +29,12 @@ static void dialogs_app_process_message(DialogsApp* app, DialogsAppMessage* mess
     UNUSED(app);
     switch(message->command) {
     case DialogsAppCommandFileBrowser:
+#ifdef H743_LIMITED_PROFILE
+        message->return_data->bool_value = false;
+#else
         message->return_data->bool_value =
             dialogs_app_process_module_file_browser(&message->data->file_browser);
+#endif
         break;
     case DialogsAppCommandDialog:
         message->return_data->dialog_value =

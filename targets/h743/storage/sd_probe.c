@@ -4,6 +4,7 @@
 #include "task.h"
 #include "ff.h"
 #include "diskio.h"
+#include "sd_range.h"
 #include <string.h>
 #include <stdbool.h>
 static SD_HandleTypeDef sd;
@@ -48,14 +49,14 @@ DSTATUS disk_initialize(BYTE d) {
         __HAL_RCC_PLL_PLLSOURCE_CONFIG(RCC_PLLSOURCE_HSI);
     }
     if(HAL_RCCEx_PeriphCLKConfig(&clk)!=HAL_OK) return STA_NOINIT;
-    sd.Init.ClockDiv=4;
+    sd.Init.ClockDiv=99;
     initialized=HAL_SD_Init(&sd)==HAL_OK;
     return disk_status(d);
 }
 DRESULT disk_read(BYTE d,BYTE* dst,DWORD sector,UINT count) {
     if(d || !dst || !count) return RES_PARERR;
     if(!initialized) return RES_NOTRDY;
-    if((uint64_t)sector+count>sd.SdCard.LogBlockNbr) return RES_PARERR;
+    if(!h743_sd_range_is_valid(sector,count,sd.SdCard.LogBlockNbr)) return RES_PARERR;
     while(count--) {
         if(HAL_SD_ReadBlocks(&sd,(uint8_t*)block,sector++,1,500)!=HAL_OK) {
             initialized=false;return RES_ERROR;
